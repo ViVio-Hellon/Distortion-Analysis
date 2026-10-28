@@ -182,7 +182,12 @@ def lot_search(cho: Sheet, hiki: Optional[ListSheet], kg: Sheet) -> None:
 
 
 def size_text(t: Any, w: Any, l: Any) -> str:
-    """`Format$(板厚,"0.0") & "×" & Format$(板幅,"0") & "×" & Format$(板丈,"0")`"""
+    """`Format$(板厚,"0.0") & "×" & Format$(板幅,"0") & "×" & Format$(板丈,"0")`
+
+    寸法が3つとも無いとき VBA は「××」になるが、利用者の指示で空にする(仕掛台帳にロットの無いとき)。
+    """
+    if all(v is None or v == "" for v in (t, w, l)):
+        return ""
     return vc.format_fixed(t, 1) + "×" + vc.format_fixed(w, 0) + "×" + vc.format_fixed(l, 0)
 
 

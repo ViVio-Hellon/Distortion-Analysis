@@ -176,17 +176,19 @@ def write_data(ws: Sheet, li: LotInput, opts: Options) -> None:
 
 
 def _working_minutes(ws: Sheet, last: int) -> float:
-    """作業時間(分)。最も早い開始〜最も遅い終了を Single で計算(帳票印刷設定・CalcWorkingTime)。
+    """作業時間(分)。最も早い開始〜最も遅い終了(帳票印刷設定・CalcWorkingTime)。
 
-    VBA は `Max/Min(B2, C最終行)` の2つのセルだけを見ていたため、並び替えの前後で値が変わった。
-    利用者の指示で、2行目〜最終行の開始(B)・終了(C)すべての最大・最小にした(並び順によらない)。
+    利用者の指示で VBA から2点直した:
+    - VBA は `Max/Min(B2, C最終行)` の2つのセルだけを見ていたため、並び替えの前後で値が変わった。
+      2行目〜最終行の開始(B)・終了(C)すべての最大・最小にした(並び順によらない)。
+    - VBA は時刻を Single で持つため約5.6分きざみでずれた(実際 2877 分 → 2874 分)。Double で計算する。
     """
     cells = [ws.get(r, c) for r in range(2, last + 1) for c in (2, 3)]
     vals = [v for v in cells if v is not None and not isinstance(v, (str, bool))]
     nums = [vc.to_serial(v) if not isinstance(v, (int, float)) else float(v) for v in vals]
-    mx = vc.f32(max(nums)) if nums else 0.0
-    mn = vc.f32(min(nums)) if nums else 0.0
-    return vc.f32(vc.f32(vc.f32(mx - mn) * 24) * 60)
+    mx = max(nums) if nums else 0.0
+    mn = min(nums) if nums else 0.0
+    return (mx - mn) * 24 * 60
 
 
 @dataclass
@@ -512,12 +514,22 @@ def appearance(ws: Sheet, last: int, ask: Asker) -> None:
     for i in range(2, last + 1):
         if eq(ws.get(i, 28), "廃棄") or eq(ws.get(i, 28), "不良"):
             y = ws.get(i, 25)
-            # VBA の Or は全部評価する(3つ目でエラーになることがある)
-            conds = [eq(y, ""), eq(y, " "), eq(y, False)]
-            if any(conds):
+            # VBA は `Y = False` で文字の異常名と比べて実行時エラー13で止まっていた(2回目の再カウント)。
+            # 利用者の指示で、異常名が入っていれば聞かずに飛ばす。
+            if _blank_y(y):
                 if all([not eq(ws.get(i, c), "N") for c in (30, 31, 33, 34, 35, 36, 39, 40, 41)]):
                     score = ask.input(f"{cstr(ws.get(i, 1))}枚目　外観異常名入力")
                     ws.set(i, 25, score)
+
+
+def _blank_y(y: Any) -> bool:
+    """`Y = "" Or Y = " " Or Y = False`(文字の異常名なら False。VBA のようにエラーにしない)。"""
+    if eq(y, "") or eq(y, " "):
+        return True
+    try:
+        return eq(y, False)
+    except VbaRuntimeError:
+        return False
 
 
 # --- 公差外のマーク -----------------------------------------------------------

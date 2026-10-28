@@ -41,12 +41,14 @@ class VBAの帳票と同じ(unittest.TestCase):
         gold = xlsx_io.read_sheet(VBA_XLSM, "帳票")
         diff = [(r, c, gold.get((r, c)), ws.values.get((r, c)))
                 for (r, c) in sorted(set(gold) | set(ws.values)) if gold.get((r, c)) != ws.values.get((r, c))]
-        self.assertEqual(diff, [])
+        # 作業時間(E23)だけは利用者の指示で直した(VBA は Single で 2874、正しくは 2877)
+        self.assertEqual(diff, [(23, 5, 2874.0, 2877.0)])
         self.assertEqual(len(gold), 711)
 
-    def test_作業時間はSingleで約5_6分刻み(self):
+    def test_作業時間はDoubleで計算する(self):
+        """VBA は Single で約5.6分きざみ(2874)。利用者の指示で直した。"""
         res, _ = build()
-        self.assertEqual(res.sheet.get(14 + 9, 5), 2874.0)   # 真値 2877 分
+        self.assertEqual(res.sheet.get(14 + 9, 5), 2877.0)
 
     def test_印刷範囲と非表示列(self):
         res, _ = build()
@@ -96,7 +98,7 @@ class 並び替え(unittest.TestCase):
         ws = sheet_with(rows)
         ro.sort_by_judgement(ws)
         self.assertEqual(ro._working_minutes(ws, 4), before)
-        self.assertAlmostEqual(before, 150, delta=6)    # 8:00〜10:30(Single なので約5.6分きざみ)
+        self.assertAlmostEqual(before, 150, places=6)   # 8:00〜10:30
 
 
 class ロットNo変換(unittest.TestCase):
@@ -148,11 +150,11 @@ class 確認と入力(unittest.TestCase):
         ro.appearance(ws, 2, Asker(["キズ"]))
         self.assertEqual(ws.get(2, 25), "キズ")
 
-    def test_欠陥名に公差外の文字があると型不一致で止まる(self):
-        """VBA の `Cells(i,25) = False` は文字列のセルで実行時エラー13(Or は全部評価される)。"""
-        ws = sheet_with([{1: 1, 28: "廃棄", 25: "板厚公差外", 30: "N"}])
-        with self.assertRaises(VbaRuntimeError):
-            ro.appearance(ws, 2, Asker())
+    def test_異常名が入っていれば聞かずに飛ばす(self):
+        """VBA は `Cells(i,25) = False` で実行時エラー13 になっていた(利用者の指示で直した)。"""
+        ws = sheet_with([{1: 1, 28: "廃棄", 25: "キズ"}, {1: 2, 28: "不良"}])
+        ro.appearance(ws, 3, Asker(["ヘコミ"]))          # 2枚目だけ聞く
+        self.assertEqual((ws.get(2, 25), ws.get(3, 25)), ("キズ", "ヘコミ"))
 
 
 class 判定補正(unittest.TestCase):

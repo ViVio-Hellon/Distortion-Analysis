@@ -179,7 +179,7 @@ def _size(t: Any, w: Any, l: Any) -> str:
     from . import vba_compat as vc
     from .sheet_model import cstr
     if all(v in (None, "") for v in (t, w, l)):
-        return ""   # 画面の表示用: ロットの寸法が仕掛台帳に無い(表題へ書くときは VBA どおり「××」)
+        return ""   # ロットの寸法が仕掛台帳に無い(表題も空。利用者の指示)
     return vc.format_fixed(cstr(t), 1) + "×" + vc.format_fixed(cstr(w), 0) + "×" + vc.format_fixed(cstr(l), 0)
 
 

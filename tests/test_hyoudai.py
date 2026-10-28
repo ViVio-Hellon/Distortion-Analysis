@@ -158,6 +158,13 @@ class 表題の分かれ道(unittest.TestCase):
         self.assertEqual(ws.get(5, 2), "1台[EX]")
 
 
+class サイズ(unittest.TestCase):
+    def test_寸法が無ければ空(self):
+        """VBA は「××」になるが、利用者の指示で空にした。"""
+        self.assertEqual(hd.size_text(None, None, None), "")
+        self.assertEqual(hd.size_text(10.0, "1528", 3053.0), "10.0×1528×3053")
+
+
 class 積合せ票の分かれ道(unittest.TestCase):
     def slip(self, **cells):
         kg = Sheet("公差外")

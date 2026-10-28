@@ -209,7 +209,7 @@ class 帳票(WebBase):
         j = r.get_json()
         sheet = j["state"]["sheet"]
         cells = {(x["r"], x["c"]): x.get("t") for x in sheet["cells"]}
-        self.assertEqual(cells[(sheet["last"] + 9, 5)], "4179")       # 作業時間(Single)
+        self.assertEqual(cells[(sheet["last"] + 9, 5)], "4181")       # 作業時間(VBA の Single では 4179)
         self.assertIn("外観異常", j["notices"][0])
         ver = j["version"]
         # 再カウントは外観異常名を聞いてくる → 答えると保存
