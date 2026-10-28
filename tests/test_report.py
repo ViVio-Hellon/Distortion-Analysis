@@ -1,0 +1,246 @@
+"""帳票(AIM実績): VBA の帳票シートとの突き合わせと、各手続きの決まり。"""
+import datetime as dt
+import os
+import unittest
+
+from inspection_tool import nas_data, xlsx_io
+from inspection_tool import report_ops as ro
+from inspection_tool.sheet_model import Asker, NeedAnswer, Sheet, VbaRuntimeError, compare_literal, excel_sort_key
+
+from . import FIXTURES, VBA_XLSM
+
+REPORT = os.path.join(FIXTURES, "report")
+
+
+def lot_input() -> ro.LotInput:
+    ita = nas_data.read_itainfo_cells(os.path.join(REPORT, "ITAINFO.csv"))
+    lot = nas_data.read_lotinfo(os.path.join(REPORT, "LOTINFO.csv"))
+    return ro.LotInput(ita, [lot.cell(a) for a in range(1, 26)])
+
+
+def build(opts=None, now=dt.datetime(2025, 9, 26, 10, 0), answers=()):
+    ask = Asker(list(answers))
+    return ro.build_report(lot_input(), opts or ro.Options(), now, ask), ask
+
+
+class VBAの帳票と同じ(unittest.TestCase):
+    """旧ブックの帳票シート(H892A50、13枚)を、同じ入力から作り直して全セルを比べる。"""
+
+    @unittest.skipUnless(os.path.isfile(VBA_XLSM), "旧ブックなし")
+    def test_帳票出力と梱包確定で全セル一致(self):
+        res, ask = build()
+        ws, form = res.sheet, res.form
+        self.assertEqual((form["H"][0], form["M"][0], form["N0"]), ("0", "13", "0"))
+        self.assertEqual(form["lot_tmp"], "H892A50")
+        # 中精度 13 枚を 1梱包目7・2梱包目3・3梱包目3 に振り分け(スピンボタンで)
+        for k, n in ((1, 7), (2, 3), (3, 3)):
+            for _ in range(n):
+                ro.spin(form, "M", k, True)
+        self.assertEqual(form["M"], ["0", "7", "3", "3", "0", "0"])
+        ro.pack_confirm(ws, form, Asker())
+        gold = xlsx_io.read_sheet(VBA_XLSM, "帳票")
+        diff = [(r, c, gold.get((r, c)), ws.values.get((r, c)))
+                for (r, c) in sorted(set(gold) | set(ws.values)) if gold.get((r, c)) != ws.values.get((r, c))]
+        self.assertEqual(diff, [])
+        self.assertEqual(len(gold), 711)
+
+    def test_作業時間はSingleで約5_6分刻み(self):
+        res, _ = build()
+        self.assertEqual(res.sheet.get(14 + 9, 5), 2874.0)   # 真値 2877 分
+
+    def test_印刷範囲と非表示列(self):
+        res, _ = build()
+        p = res.sheet.page
+        self.assertEqual(p["print_area"], [1, 1, 19, 29])
+        self.assertEqual(p["header_right"], "&D  印刷　")
+        self.assertEqual(sorted(res.sheet.hidden_cols), [2, 3, 7, 8, 9, 10, 11, 15])
+
+
+def sheet_with(rows):
+    """見出し+データ行だけの帳票(列番号: 値)。"""
+    ws = Sheet("帳票")
+    ro.labels(ws)
+    for i, row in enumerate(rows, start=2):
+        for c, v in row.items():
+            ws.set(i, c, v)
+    return ws
+
+
+class 並び替え(unittest.TestCase):
+    def test_判定はふりがな順(self):
+        names = ["不良", "判定待ち", "製品", "廃棄", "中精度", "高精度", "廃棄(ｽﾎﾟｯﾄ)", "異常", "ｽﾄｱ(製品)", "廃棄(ｽﾄｱ)", "-"]
+        got = sorted(names, key=excel_sort_key)
+        self.assertEqual(got, ["-", "ｽﾄｱ(製品)", "異常", "高精度", "製品", "中精度", "廃棄", "廃棄(ｽﾄｱ)",
+                               "廃棄(ｽﾎﾟｯﾄ)", "判定待ち", "不良"])
+
+    def test_時刻の列は並び替えの範囲外(self):
+        ws = sheet_with([{1: 1, 28: "中精度", 58: "a"}, {1: 2, 28: "高精度", 58: "b"}])
+        ro.sort_by_judgement(ws)
+        self.assertEqual([ws.get(2, 1), ws.get(3, 1)], [2.0, 1.0])
+        self.assertEqual([ws.get(2, 58), ws.get(3, 58)], ["a", "b"])
+
+
+class ロットNo変換(unittest.TestCase):
+    def test_高精度と中精度と廃棄(self):
+        ws = sheet_with([{1: 1, 4: "H573N50", 28: "高精度"}, {1: 2, 4: "H573N50", 28: "中精度"},
+                         {1: 3, 4: "H573N50", 28: "廃棄"}])
+        ro.lot_number_change(ws, Asker())
+        self.assertEqual([ws.get(r, 4) for r in (2, 3, 4)], ["H573N51", "H573N52", "H573N52"])
+
+    def test_中精度だけなら52(self):
+        ws = sheet_with([{1: 1, 4: "H892A50", 28: "中精度"}])
+        ro.lot_number_change(ws, Asker())
+        self.assertEqual(ws.get(2, 4), "H892A52")
+
+    def test_廃棄だけなら変えない(self):
+        ws = sheet_with([{1: 1, 4: "H573N50", 28: "廃棄"}])
+        ro.lot_number_change(ws, Asker())
+        self.assertEqual(ws.get(2, 4), "H573N50")
+
+    def test_8桁目が数字ならお知らせして7桁に(self):
+        ws = sheet_with([{1: 1, 4: "H573N501", 28: "高精度"}])
+        ask = Asker()
+        ro.lot_number_change(ws, ask)
+        self.assertEqual(ws.get(2, 4), "H573N50")
+        self.assertEqual(ask.notices, ["8桁目に数字があります"])
+
+    def test_数字だけのテスト材は変えない(self):
+        ws = sheet_with([{1: 1, 4: 2561201, 28: "高精度"}])
+        ro.lot_number_change(ws, Asker())
+        self.assertEqual(ws.get(2, 4), 2561201.0)
+
+
+class 確認と入力(unittest.TestCase):
+    def test_歪値修正は確認してから正値を入れる(self):
+        ws = sheet_with([{1: 1, 22: 5.2, 23: 0.2, 28: "中精度", 39: "N"}])
+        with self.assertRaises(NeedAnswer) as q:
+            ro.warp_fix(ws, 2, Asker())
+        self.assertIn("1枚目の巾歪値が5.2あります", q.exception.text)
+        ro.warp_fix(ws, 2, Asker([True, "0.25"]))
+        self.assertEqual((ws.get(2, 22), ws.get(2, 39)), (0.25, "M"))
+
+    def test_歪値修正で空のままなら変えない(self):
+        ws = sheet_with([{1: 1, 22: 6, 28: "高精度", 39: "N"}])
+        ro.warp_fix(ws, 2, Asker([True, ""]))
+        self.assertEqual((ws.get(2, 22), ws.get(2, 39)), (6.0, "N"))
+
+    def test_外観異常名の入力(self):
+        ws = sheet_with([{1: 1, 28: "廃棄", 30: "H"}])
+        ro.appearance(ws, 2, Asker(["キズ"]))
+        self.assertEqual(ws.get(2, 25), "キズ")
+
+    def test_欠陥名に公差外の文字があると型不一致で止まる(self):
+        """VBA の `Cells(i,25) = False` は文字列のセルで実行時エラー13(Or は全部評価される)。"""
+        ws = sheet_with([{1: 1, 28: "廃棄", 25: "板厚公差外", 30: "N"}])
+        with self.assertRaises(VbaRuntimeError):
+            ro.appearance(ws, 2, Asker())
+
+
+class 判定補正(unittest.TestCase):
+    def rows(self):
+        return sheet_with([
+            {1: 1, 12: 9.9, 13: 10.0, 22: 0.9, 28: "廃棄", 30: "N", 31: "H", 39: "N", 40: "H"},
+            {1: 2, 12: 9.97, 13: 10.0, 16: 1520, 28: "高精度", 30: "H", 31: "H", 33: "N", 39: "H", 40: "H"},
+            {1: 3, 12: 9.96, 13: 10.02, 28: "高精度", 30: "M", 31: "H", 39: "H", 40: "M"},
+        ])
+
+    def test_公差外塗りつぶしは廃棄と不良だけ(self):
+        ws = self.rows()
+        ro.tolerance_fill(ws, ro.new_form())
+        self.assertEqual(ws.get(2, 25), "厚・歪公差外")
+        self.assertTrue(ws.fmt[(2, 12)]["dg"])
+        self.assertEqual(ws.fmt[(2, 12)]["bg"], "FFC8C8")
+        self.assertIsNone(ws.get(3, 25))          # 高精度の行は触らない
+
+    def test_NG公差外チェックは寸法NGなら判定を廃棄に(self):
+        ws = self.rows()
+        self.assertTrue(ro.ng_check(ws, ro.new_form(), Asker([True])))
+        self.assertEqual(ws.get(3, 28), "廃棄")
+        self.assertEqual(ws.get(3, 25), "寸法公差外")
+        self.assertTrue(ws.fmt[(3, 16)]["dg"])
+
+    def test_NG公差外チェックでいいえなら何もしない(self):
+        ws = self.rows()
+        self.assertFalse(ro.ng_check(ws, ro.new_form(), Asker([False])))
+        self.assertEqual(ws.get(3, 28), "高精度")
+
+    def test_高精度外れは部分置換で中精度へ(self):
+        ws = self.rows()
+        ro.mid_precision(ws, ro.new_form(), Asker([True]))
+        self.assertEqual(ws.get(4, 28), "中精度")
+        self.assertEqual(ws.get(4, 25), "厚・歪公差外")
+        self.assertEqual(ws.fmt[(4, 12)]["bg"], "FAC800")
+
+    def test_高精度公差チェック(self):
+        ws = sheet_with([{1: 1, 9: 10, 12: 9.95, 13: 10.05, 22: 0.3, 23: 0.39, 28: "製品"},
+                         {1: 2, 9: 10, 12: 9.94, 13: 10.05, 22: 0.31, 23: 0.4, 28: "製品"},
+                         {1: 3, 9: 10, 22: 0.1, 23: 0.1, 28: "製品"}])
+        lim = ro.high_tolerance_check(ws)
+        self.assertEqual((lim["k_min"], lim["k_max"], lim["t_min"], lim["t_max"]), (9.95, 10.05, 9.9, 10.1))
+        self.assertEqual([ws.get(r, 28) for r in (2, 3, 4)], ["高精度", "中精度", "廃棄"])   # 空は 0 扱い → 板厚N
+        self.assertEqual(ws.get(2, 7), "H191")
+        self.assertEqual(ws.get(4 + 4, 13), "～10.1")
+
+    def test_積み上げ(self):
+        ws = sheet_with([{1: 1, 28: "判定待ち"}, {1: 2, 28: "中精度"}, {1: 3, 28: "不良"}])
+        ro.stack_up(ws)
+        self.assertEqual([ws.get(r, 28) for r in (2, 3, 4)], ["製品", "高精度", "不良"])
+
+
+class 梱包(unittest.TestCase):
+    def test_スピンの決まり(self):
+        f = ro.new_form()
+        f["H"][0] = "3"
+        ro.spin(f, "H", 2, True)                 # 1梱包目が空なので2梱包目には入らない
+        self.assertEqual(f["H"], ["3", "0", "0", "0", "0", "0"])
+        ro.spin(f, "H", 1, True)
+        ro.spin(f, "H", 2, True)
+        self.assertEqual(f["H"], ["1", "1", "1", "0", "0", "0"])
+        ro.spin(f, "H", 1, False)                # 後ろが埋まっている間は1梱包目を空にできない
+        self.assertEqual(f["H"], ["1", "1", "1", "0", "0", "0"])
+
+    def test_余っていると枠を付けない(self):
+        res, _ = build()
+        ask = Asker()
+        ro.pack_confirm(res.sheet, res.form, ask)
+        self.assertEqual(ask.notices, ["中精度が余っています。"])
+        self.assertIsNone(res.sheet.get(14, 29))
+
+    def test_梱包確定の太枠と強調(self):
+        res, _ = build()
+        ws, f = res.sheet, res.form
+        for _ in range(13):
+            ro.spin(f, "M", 1, True)
+        ro.pack_confirm(ws, f, Asker())
+        self.assertEqual(ws.get(14, 29), "[No.1]")
+        self.assertEqual(ws.fmt[(2, 1)]["bd"][1], "m")       # 上端は中太
+        self.assertEqual(ws.fmt[(14, 28)]["bd"][3], "m")     # 下端は中太
+        # 板厚min の最小は 6行目(11.941?)ではなく、同値なら下の行。下線が付く
+        mins = [ws.get(r, 12) for r in range(2, 15)]
+        row = 2 + max(i for i, v in enumerate(mins) if v == min(mins))
+        self.assertTrue(ws.fmt[(row, 12)].get("u"))
+
+    def test_枠線リセット(self):
+        res, _ = build()
+        ws, f = res.sheet, res.form
+        for _ in range(13):
+            ro.spin(f, "M", 1, True)
+        ro.pack_confirm(ws, f, Asker())
+        ro.border_reset(ws)
+        self.assertIsNone(ws.get(14, 29))
+        self.assertEqual(ws.fmt[(2, 1)]["bd"], ["t", "t", "t", "t"])
+
+
+class 比較の決まり(unittest.TestCase):
+    def test_文字列と数値の比較(self):
+        self.assertEqual(compare_literal(None, 5), -1)
+        self.assertEqual(compare_literal(6.0, 5), 1)
+        self.assertEqual(compare_literal("5.5", 5), 1)
+        with self.assertRaises(VbaRuntimeError):
+            compare_literal("abc", 5)
+        self.assertEqual(compare_literal(None, ""), 0)
+        self.assertNotEqual(compare_literal(0.0, ""), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

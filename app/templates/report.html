@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel toolbar" style="margin-bottom:8px">
+  <strong id="target" class="muted">ロットが選ばれていません(工程①で選択)</strong>
+  <button type="button" class="btn primary strong" id="btnBuild">帳票出力</button>
+  <details class="menu" id="optMenu">
+    <summary class="btn">出力オプション ▾</summary>
+    <div class="menu-body opts">
+      <label><input type="checkbox" id="optForceHigh"> 用途コードに関係なく高精度品として扱う</label>
+      <div class="seg" role="radiogroup" aria-label="ロットNo変換">
+        <span class="seg-l">ロットNo変換</span>
+        <label><input type="radio" name="optLot" value="1" checked><span>有</span></label>
+        <label><input type="radio" name="optLot" value="0"><span>無</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="並び替え">
+        <span class="seg-l">並び替え</span>
+        <label><input type="radio" name="optSort" value="1" checked><span>有</span></label>
+        <label><input type="radio" name="optSort" value="0"><span>無</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="梱包枚数指定">
+        <span class="seg-l">梱包枚数指定</span>
+        <label><input type="radio" name="optPack" value="1"><span>する</span></label>
+        <label><input type="radio" name="optPack" value="0" checked><span>しない</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="板厚minmaxの丸め">
+        <span class="seg-l">板厚min/max</span>
+        <label><input type="radio" name="optRound" value="as_is" checked><span>そのまま</span></label>
+        <label><input type="radio" name="optRound" value="round"><span>四捨五入</span></label>
+        <label><input type="radio" name="optRound" value="outward"><span>min切捨・max切上</span></label>
+      </div>
+      <p class="small muted" style="margin:0">梱包枚数指定「する」は並び替え「有」になります(VBA と同じ)。</p>
+    </div>
+  </details>
+  <button type="button" class="btn" id="btnRecount" disabled>再カウント</button>
+  <span class="grow"></span>
+  <button type="button" class="btn" id="btnPrint" disabled>印刷用ページ</button>
+  <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
+</div>
+<p class="small" id="reportInfo" style="margin:0 0 8px"></p>
+<div class="rp-layout">
+  <section class="panel rp-sheet">
+    <div class="row" style="align-items:center;gap:14px;margin-bottom:6px">
+      <h2 style="margin:0">帳票シート</h2>
+      <label class="small"><input type="checkbox" id="showHidden"> 非表示の列(B:C・G:K・O)</label>
+      <label class="small"><input type="checkbox" id="showJudge"> 測定の判定(AD:AQ)</label>
+      <label class="small"><input type="checkbox" id="showTime"> 時刻(AR:BI)</label>
+      <span class="small muted">セルをダブルクリックすると書き換えられます(Excel と同じく数字は数値になります)。</span>
+    </div>
+    <div class="scroll rp-scroll" id="sheet"><p class="muted">帳票はまだありません。ロットを選んで「帳票出力」を押してください。</p></div>
+  </section>
+  <aside class="rp-side">
+    <section class="panel" id="packPanel">
+      <h2>梱包枚数指定 <span class="small muted" id="lotTmp"></span></h2>
+      <div class="small muted" id="tempAtu"></div>
+      <div class="packgrid" id="packGrid"></div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button type="button" class="btn primary" data-op="pack">梱包確定</button>
+        <button type="button" class="btn" data-op="border_reset">枠線リセット</button>
+        <button type="button" class="btn" data-op="packing_sort">梱包の並び替え</button>
+      </div>
+      <div class="row" style="gap:6px;margin-top:6px">
+        <button type="button" class="btn" data-op="form_dblclick" title="UserForm3 のダブルクリック">再カウントして枚数を更新</button>
+        <button type="button" class="btn" data-op="uf_update" title="UserForm3 の更新ボタン(梱包の振り分けは初期化)">更新</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>判定の補正</h2>
+      <div class="col" style="gap:6px">
+        <button type="button" class="btn" data-op="tolerance">公差外塗りつぶし</button>
+        <button type="button" class="btn" data-op="ng">NG公差外チェック(判定を廃棄へ)</button>
+        <button type="button" class="btn" data-op="mid">高精度外れ(判定を中精度へ)</button>
+        <button type="button" class="btn" data-op="high">高精度公差チェック</button>
+        <button type="button" class="btn" data-op="stack">全数を上位判定へ積み上げ</button>
+        <p class="small muted" style="margin:0">「高精度公差チェック」「積み上げ」は、用途コードが高精度以外のロットをすべて高精度へ積み上げるとき用。</p>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>色設定</h2>
+      <label class="small"><input type="checkbox" id="cb1"> 梱包内の最大・最小に下線</label><br>
+      <label class="small"><input type="checkbox" id="cb2"> 塗りつぶす</label><br>
+      <label class="small"><input type="checkbox" id="cb3"> 最大・最小値を集計欄に書き出す</label>
+      <div class="row" style="align-items:center;gap:6px;margin-top:6px">
+        <label class="small">R<input type="text" id="rgbR" class="num" style="width:4.5em"></label>
+        <label class="small">G<input type="text" id="rgbG" class="num" style="width:4.5em"></label>
+        <label class="small">B<input type="text" id="rgbB" class="num" style="width:4.5em"></label>
+        <span class="swatch" id="swatch"></span>
+      </div>
+      <p class="small muted" style="margin:4px 0 0">0〜255 の間で入力</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/report.js') }}?v={{ version }}"></script>{% endblock %}

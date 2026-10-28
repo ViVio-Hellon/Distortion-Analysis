@@ -62,6 +62,9 @@ class Style:
     align: str = ""          # "center" / "right" / "left"
     wrap: bool = False
     font: str = "Meiryo UI"
+    underline: bool = False
+    edges: tuple = ()        # (左, 右, 上, 下) それぞれ "" / "thin" / "medium"
+    diag_up: bool = False    # 右上がりの斜線
 
 
 @dataclass
@@ -75,6 +78,8 @@ class Sheet:
     print_area: str = ""
     header_left: str = ""
     header_right: str = ""
+    hidden_cols: set = field(default_factory=set)
+    margins: Optional[dict] = None   # inch: left right top bottom header footer
 
     def set(self, r: int, c: int, value: Any, style: Optional[Style] = None) -> None:
         self.cells[(r, c)] = (value, style or Style())
@@ -128,9 +133,12 @@ class Workbook:
                         shared.append(text)
                     rows.setdefault(r, []).append(f'<c r="{ref}" s="{s}" t="s"><v>{shared_idx[text]}</v></c>')
             cols = ""
-            if sh.col_widths:
+            col_keys = sorted(set(sh.col_widths) | set(sh.hidden_cols))
+            if col_keys:
                 cols = "<cols>" + "".join(
-                    f'<col min="{c}" max="{c}" width="{w}" customWidth="1"/>' for c, w in sorted(sh.col_widths.items())
+                    f'<col min="{c}" max="{c}" width="{sh.col_widths.get(c, 9)}"'
+                    + (' customWidth="1"' if c in sh.col_widths else "")
+                    + (' hidden="1"' if c in sh.hidden_cols else "") + "/>" for c in col_keys
                 ) + "</cols>"
             body = "".join(f'<row r="{r}">{"".join(cs)}</row>' for r, cs in sorted(rows.items()))
             merges = ""
@@ -139,7 +147,10 @@ class Workbook:
                     f'<mergeCell ref="{m}"/>' for m in sh.merges) + "</mergeCells>"
             fit = '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' if sh.fit_one_page else ""
             orient = "landscape" if sh.landscape else "portrait"
-            setup = (f'<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.3" header="0.3" footer="0.3"/>'
+            m = {"left": 0.25, "right": 0.25, "top": 0.5, "bottom": 0.3, "header": 0.3, "footer": 0.3}
+            m.update(sh.margins or {})
+            setup = (f'<pageMargins left="{m["left"]}" right="{m["right"]}" top="{m["top"]}" bottom="{m["bottom"]}"'
+                     f' header="{m["header"]}" footer="{m["footer"]}"/>'
                      f'<pageSetup paperSize="9" orientation="{orient}"'
                      + (' fitToWidth="1" fitToHeight="1"' if sh.fit_one_page else "") + "/>")
             hf = ""
@@ -165,8 +176,24 @@ class Workbook:
         thin = ('<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right>'
                 '<top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>')
         borders.append(thin)
+
+        def border_id(st: Style) -> int:
+            if st.border:
+                return 1
+            if not st.edges and not st.diag_up:
+                return 0
+            l, r, t, b = (tuple(st.edges) + ("", "", "", ""))[:4]
+            side = lambda tag, w: f'<{tag} style="{w}"><color auto="1"/></{tag}>' if w else f"<{tag}/>"  # noqa: E731
+            x = ('<border' + (' diagonalUp="1"' if st.diag_up else "") + ">" + side("left", l) + side("right", r)
+                 + side("top", t) + side("bottom", b)
+                 + ('<diagonal style="thin"><color auto="1"/></diagonal>' if st.diag_up else "<diagonal/>")
+                 + "</border>")
+            if x not in borders:
+                borders.append(x)
+            return borders.index(x)
+
         for st in styles:
-            font = (f'<font>{"<b/>" if st.bold else ""}<sz val="{st.size}"/>'
+            font = (f'<font>{"<b/>" if st.bold else ""}{"<u/>" if st.underline else ""}<sz val="{st.size}"/>'
                     + (f'<color rgb="FF{st.color}"/>' if st.color else "")
                     + f'<name val="{escape(st.font)}"/><family val="3"/><charset val="128"/></font>')
             if font not in fonts:
@@ -183,7 +210,7 @@ class Workbook:
                          + ' vertical="center"' + (' wrapText="1"' if st.wrap else "") + "/>")
             xfs.append(
                 f'<xf numFmtId="{fmts.get(st.num_fmt, 0)}" fontId="{fonts.index(font)}" fillId="{fill_id}" '
-                f'borderId="{1 if st.border else 0}" xfId="0"'
+                f'borderId="{border_id(st)}" xfId="0"'
                 + (' applyNumberFormat="1"' if st.num_fmt else "")
                 + (' applyAlignment="1">' + align + "</xf>" if align else "/>"))
         styles_xml = (

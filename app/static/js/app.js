@@ -44,16 +44,18 @@ export function toast(text, kind = "info", ms = null) {
 export function toastError(e) { toast(e?.message || String(e), "bad"); }
 
 // 確認(VBA の MsgBox vbYesNo / InputBox の代わり)。input=true なら文字入力
-export function ask(text, { input = false, okLabel = "OK" } = {}) {
+export function ask(text, { input = false, okLabel = "OK", cancelLabel = "やめる", value = "" } = {}) {
   const dlg = document.getElementById("askbox");
   document.getElementById("askText").textContent = text;
   const inp = document.getElementById("askInput");
-  inp.hidden = !input; inp.value = "";
+  inp.hidden = !input; inp.value = value;
   document.getElementById("askOk").textContent = okLabel;
+  document.getElementById("askCancel").textContent = cancelLabel;
   return new Promise((resolve) => {
     dlg.onclose = () => resolve(dlg.returnValue === "ok" ? (input ? inp.value : true) : (input ? null : false));
+    dlg.returnValue = "";
     dlg.showModal();
-    if (input) inp.focus();
+    if (input) { inp.focus(); inp.select(); }
   });
 }
 
@@ -100,15 +102,22 @@ export async function refreshSteps(ctx = getCtx()) {
   setStep(1, chosen ? `${ctx.test === "1" ? "テスト材 " : ""}${ctx.label || ctx.folder} ${ctx.plate}` : "未選択", chosen);
   const next = document.getElementById("nextBtn");
   if (next && window.APP.step === 1) next.classList.toggle("off", !chosen);
-  if (!chosen) { setStep(2, "ロット未選択", false); setStep(3, "ロット未選択", false); return; }
+  const lotChosen = !!ctx.folder;
+  if (!chosen) {
+    setStep(2, "ロット未選択", false); setStep(3, "ロット未選択", false);
+    if (!lotChosen) { setStep(4, "ロット未選択", false); return; }
+  }
   try {
     const p = await api("/api/progress", { params: ctxParams(ctx) });
     if (seq !== stepSeq) return;
-    setStep(2, p.analysis.done ? p.analysis.text : "未抽出", p.analysis.done);
-    setStep(3, p.got.done ? p.got.text : "未反映", p.got.done);
+    if (chosen) {
+      setStep(2, p.analysis.done ? p.analysis.text : "未抽出", p.analysis.done);
+      setStep(3, p.got.done ? p.got.text : "未反映", p.got.done);
+    }
+    setStep(4, p.report.done ? p.report.text : "未出力", p.report.done);
   } catch (e) {
     if (seq !== stepSeq) return;
-    setStep(2, "", false); setStep(3, "", false);
+    setStep(2, "", false); setStep(3, "", false); setStep(4, "", false);
   }
 }
 export function reportUrl(path, params) {

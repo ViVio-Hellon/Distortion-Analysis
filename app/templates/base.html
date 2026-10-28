@@ -54,7 +54,7 @@
 </footer>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="offline" id="offline" hidden>バックエンドに接続できません。<button type="button" class="btn" id="reloadBtn">再読込</button></div>
-<dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
+<dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost" id="askCancel">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
 <script>window.APP = {token: "{{ token }}", version: "{{ version }}", screen: "{{ current }}", step: {{ step }}};</script>
 <script type="module" src="{{ url_for('static', filename='js/app.js') }}?v={{ version }}"></script>
 {% block scripts %}{% endblock %}

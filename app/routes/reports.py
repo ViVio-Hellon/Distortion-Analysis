@@ -12,7 +12,7 @@ import re
 from flask import Blueprint, Response, jsonify
 
 from inspection_tool import calibration as cal
-from inspection_tool import db, hizumi_sheet, settings, workspace
+from inspection_tool import db, hizumi_sheet, report_service, report_view, settings, workspace
 from inspection_tool.printing import PageSetup, Report, esc, render
 
 from .. import ApiError
@@ -137,3 +137,32 @@ def excel_calibration():
         s, _ver = cal.load_sheet(conn)
     files = cal.save_files(s, settings.get("calib_output_dirs"), dt.date.today())
     return jsonify({"files": files})
+
+
+# ---------------------------------------------------------------------------
+# 帳票(AIM実績)
+# ---------------------------------------------------------------------------
+
+
+def _report_doc() -> dict:
+    doc, _ver = report_service.current()
+    if doc is None:
+        raise ApiError("帳票を出力して下さい", 422, "no_report")
+    return doc
+
+
+@bp.get("/report/aim")
+def report_aim():
+    return _html(report_view.print_page(_report_doc()))
+
+
+@bp.post("/api/excel/report")
+def excel_report():
+    doc = _report_doc()
+    lot = (doc.get("lot") or {}).get("lot", "")[:8].strip()
+    path = excel_path("帳票", f"{dt.datetime.now():%Y%m%d_%H%M}_{lot}")
+    try:
+        report_view.to_workbook(doc).save(path)
+    except OSError as e:
+        raise ApiError(f"保存できませんでした: {path}({e})", 422, "os_error")
+    return jsonify({"path": path, "message": f"保存しました: {path}"})

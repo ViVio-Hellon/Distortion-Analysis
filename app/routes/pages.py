@@ -32,7 +32,7 @@ TOOLS = [
     ("zeropoint", "定盤ゼロ点", "DebugHizumiHosei の確認"),
     ("settings", "設定", "参照先・出力先・引当DB"),
 ]
-READY = {"lots", "analysis", "got", "calibration", "zeropoint", "settings"}
+READY = {"lots", "analysis", "got", "report", "calibration", "zeropoint", "settings"}
 
 
 def _url(key: str) -> str:

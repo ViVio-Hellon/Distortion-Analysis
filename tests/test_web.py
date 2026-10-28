@@ -200,6 +200,46 @@ class 校正記録(WebBase):
         self.assertEqual(v["C10"], 1529.3)
 
 
+class 帳票(WebBase):
+    def test_出力から再カウントまで(self):
+        st = self.get("/api/report").get_json()
+        r = self.post("/api/report/build", dict(LOT, version=st["version"], answers=[]))
+        self.assertEqual(r.status_code, 200, r.get_json())
+        j = r.get_json()
+        sheet = j["state"]["sheet"]
+        cells = {(x["r"], x["c"]): x.get("t") for x in sheet["cells"]}
+        self.assertEqual(cells[(sheet["last"] + 9, 5)], "4179")       # 作業時間(Single)
+        self.assertIn("外観異常", j["notices"][0])
+        ver = j["version"]
+        # 再カウントは外観異常名を聞いてくる → 答えると保存
+        r = self.post("/api/report/op", {"op": "recount", "version": ver, "answers": []}).get_json()
+        self.assertEqual(r["prompt"]["kind"], "input")
+        self.assertEqual(self.get("/api/report").get_json()["version"], ver)   # 途中では保存しない
+        r = self.post("/api/report/op", {"op": "recount", "version": ver, "answers": ["キズ"],
+                                         "started": r["started"]}).get_json()
+        self.assertEqual(r["version"], ver + 1)
+        y = {(x["r"], x["c"]): x.get("t") for x in r["state"]["sheet"]["cells"]}
+        self.assertIn("キズ", y.values())
+        # 古い版での操作は断る
+        old = self.post("/api/report/op", {"op": "stack", "version": ver, "answers": []})
+        self.assertEqual(old.status_code, 409)
+        # 印刷・Excel・工程バー
+        self.assertIn("AIM実績", self._text(f"/report/aim?t={TOKEN}"))
+        x = self.post("/api/excel/report").get_json()
+        self.assertTrue(os.path.isfile(x["path"]))
+        self.assertTrue(self.get("/api/progress", **LOT).get_json()["report"]["done"])
+
+    def test_セルの書き換えと梱包の枚数(self):
+        st = self.get("/api/report").get_json()
+        j = self.post("/api/report/build", dict(LOT, version=st["version"], answers=[])).get_json()
+        ver = j["version"]
+        r = self.post("/api/report/op", {"op": "edit", "version": ver, "params": {"cells": {"Y14": "ワレ"}}}).get_json()
+        cells = {(x["r"], x["c"]): x.get("t") for x in r["state"]["sheet"]["cells"]}
+        self.assertEqual(cells[(14, 25)], "ワレ")
+        r = self.post("/api/report/op", {"op": "spin", "version": r["version"], "params": {"group": "M", "k": 1, "up": True}}).get_json()
+        self.assertEqual(r["state"]["form"]["M"][:2], ["10", "1"])
+
+
 class ゼロ点と設定(WebBase):
     def test_ゼロ点(self):
         r = self.get("/api/zeropoint").get_json()

@@ -6,7 +6,7 @@ import os
 
 from flask import Blueprint, Response, jsonify
 
-from inspection_tool import db, got_correction, settings, workspace
+from inspection_tool import db, got_correction, report_service, report_view, settings, workspace
 from inspection_tool import vba_compat as vc
 
 from .. import ApiError
@@ -238,6 +238,47 @@ def calib_edit():
 # ---------------------------------------------------------------------------
 # 定盤ゼロ点
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# 帳票(AIM実績)
+# ---------------------------------------------------------------------------
+
+
+def _report_reply(out: dict) -> dict:
+    """手続きの結果に、保存後の帳票(画面用)を付ける。質問で止まったときはそのまま。"""
+    if "prompt" not in out:
+        doc, ver = report_service.current()
+        out["state"] = report_view.to_view(doc, ver) if doc else None
+    return out
+
+
+@bp.get("/api/report")
+@refusals
+def report_get():
+    doc, ver = report_service.current()
+    return jsonify({"state": report_view.to_view(doc, ver) if doc else None, "version": ver})
+
+
+@bp.post("/api/report/build")
+@refusals
+def report_build():
+    """帳票出力(UserForm1.CommandButton15)"""
+    folder, lot_, _plate, test = lot_args()
+    b = body()
+    entry = workspace.resolve(folder, lot_, test)
+    out = report_service.build(entry, workspace.data_dir(), int(b.get("version") or 0), list(b.get("answers") or []),
+                               b.get("started"), b.get("options"))
+    return jsonify(_report_reply(out))
+
+
+@bp.post("/api/report/op")
+@refusals
+def report_op():
+    b = body()
+    out = report_service.run(str(b.get("op", "")), int(b.get("version") or 0), list(b.get("answers") or []),
+                             b.get("started"), b.get("options"), b.get("params") or {})
+    return jsonify(_report_reply(out))
 
 
 @bp.get("/api/zeropoint")

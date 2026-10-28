@@ -128,10 +128,16 @@ def progress(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
         g = conn.execute("SELECT created_at FROM got_history WHERE lot_text=? AND plate=? ORDER BY id DESC LIMIT 1",
                          (e.label, plate)).fetchone()
     hz = d if d and d.get("label") == target else None
+    from . import report_service
+    rdoc, _ver = report_service.current()
+    rl = (rdoc or {}).get("lot") or {}
+    rep = rdoc if rl.get("folder") == e.folder and rl.get("lot") == e.lot else None
     return {
         "label": e.label,
         "analysis": {"done": hz is not None, "text": f"{hz['source']} {hz['at'][11:16]}" if hz else ""},
         "got": {"done": g is not None, "text": f"反映済 {g[0][5:16].replace('-', '/')}" if g else ""},
+        "report": {"done": rep is not None,
+                   "text": f"出力済 {str(rep.get('created_at', ''))[11:16]}" if rep else ""},
     }
 
 
