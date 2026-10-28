@@ -144,6 +144,14 @@ class 表題の分かれ道(unittest.TestCase):
         self.assertEqual(ws.get(5, 2), "強化ﾊﾟﾚｯﾄ 調整 351\n2台")
         self.assertEqual(ws.get(3, 2), "WVC")
 
+    def test_輸出は積合せ票と同じ4社の部分一致(self):
+        """VBA の表題は7社を完全一致で見ていた(利用者の指示で積合せ票にそろえた)。"""
+        for deliver, customer, ex in [("ﾀｲﾜﾝ ﾅﾝﾄｶ", "", True), ("NST MALAYSIA", "", False),
+                                       ("ﾆﾎﾝ", "KOREA ﾎﾞｳｴｷ", True), ("ﾏﾚ-ｼｱ", "", False)]:
+            kg = self.kg(CX1="H1A51", DC1="923", DU1=deliver, DL1=customer, CX2="H1A52", DI2="X")
+            ws = self.title(kg, form(giji=False))
+            self.assertEqual(ws.get(5, 1).endswith("[EX]"), ex, deliver)
+
     def test_輸出なら強化パレットを付けない(self):
         kg = self.kg(CX1="H1A51", CX2="H1A52", DI2="V", DU2="KOREA")
         ws = self.title(kg, form(m=("0", "3", "0", "0", "0", "0"), giji=False), atu=10.0)

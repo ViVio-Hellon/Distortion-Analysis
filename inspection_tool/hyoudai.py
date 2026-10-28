@@ -27,7 +27,7 @@ from .sheet_model import Sheet, VbaRuntimeError, compare_literal, compare_varian
 TITLE, SLIP, TITLE2 = "表題", "積合せ票", "表題_2"
 YELLOW, BLUE = "FFFF00", "0070C0"           # Tab.Color 65535 / 12611584
 PRE_AIM = "引当前  AIM済"                    # 空白2つ
-EXPORT_TITLE = ("NST MALAYSIA", "ﾏﾚ-ｼｱ", "K.T.N. CO. LTD", "ﾀｲﾜﾝ", "KIZAN CHUANFU", "KOREA", "ﾁﾕｳｺﾞｸ")
+# 輸出の判定先。VBA の表題は7社を完全一致で見ていたが、利用者の指示で積合せ票(4社・部分一致)にそろえた。
 EXPORT_SLIP = ("ﾀｲﾜﾝ", "KIZAN CHUANFU", "KOREA", "ﾁﾕｳｺﾞｸ")
 TWO_WAY_TITLE = ("ﾆﾂﾃﾂｽﾐｷﾝﾌﾞﾂｻﾝ(ｶ)ｷﾉｳﾏﾃﾘｱﾙﾌﾞ", "ﾆﾂﾃﾂﾌﾞﾂｻﾝ(ｶ)ｷﾉｳﾏﾃﾘｱﾙﾌﾞ")
 TWO_WAY_SLIP = "ﾆﾂﾃﾂｽﾐｷﾝﾌﾞﾂｻﾝ(ｶ)ｷﾉｳﾏﾃﾘｱﾙﾌﾞ"
@@ -256,6 +256,15 @@ def _flag(kg: Sheet, row: int, c1: int, c2: int, names: Sequence[str]) -> bool:
     return False
 
 
+def _export(kg: Sheet, row: int) -> bool:
+    """輸出か(積合せ票の EX と同じ決まり: 「納入先 改行 得意先」に4社のどれかが含まれる引当がある)。"""
+    for k in range(1, 6):
+        text = cstr(kg.get(row, 124 + k)) + "\n" + cstr(kg.get(row, 115 + k))
+        if any(x in text for x in EXPORT_SLIP):
+            return True
+    return False
+
+
 def _set_adjustment(kg: Sheet, ws: Sheet, form: dict[str, Any], data_row: int, target_row: int, export: bool,
                     two_way: bool, reinforced: bool, high: bool) -> None:
     """SetAdjustmentInfo"""
@@ -309,14 +318,14 @@ def write_title(kg: Sheet, ws: Sheet, cho: Sheet, form: dict[str, Any]) -> None:
     ws.put(4, 1, kg.get(1, 106))
     ws.style(4, 1, sz=42.0)
     ws.put(6, 1, kg.get(1, 102))
-    _set_adjustment(kg, ws, form, 2, 5, _flag(kg, 1, 125, 129, EXPORT_TITLE), _flag(kg, 1, 116, 120, TWO_WAY_TITLE),
+    _set_adjustment(kg, ws, form, 2, 5, _export(kg, 1), _flag(kg, 1, 116, 120, TWO_WAY_TITLE),
                     False, True)
     _set_vc(kg, ws, form, 1, 1)
     # 中精度(B列)
     ws.put(4, 2, kg.get(2, 106))
     ws.style(4, 2, sz=42.0)
     ws.put(6, 2, kg.get(2, 102))
-    _set_adjustment(kg, ws, form, 1, 5, _flag(kg, 2, 125, 129, EXPORT_TITLE), _flag(kg, 2, 116, 120, TWO_WAY_TITLE),
+    _set_adjustment(kg, ws, form, 1, 5, _export(kg, 2), _flag(kg, 2, 116, 120, TWO_WAY_TITLE),
                     reinforced, False)
     _set_vc(kg, ws, form, 2, 2)
     # ProcessLotNo補完
@@ -456,24 +465,6 @@ def title_one(kg: Sheet, slip: Optional[Sheet], items: Sequence[Sequence[Any]], 
     slip.shapes.append({"type": "textbox", "left": 45.0, "top": 200.0, "width": 400.0, "height": 300.0,
                         "text": text, "size": 25, "font": "Meiryo UI", "color": "000000", "fill": "FFFFFF",
                         "line": 0.75, "line_color": "000000", "align": "l", "anchor": "t", "rotation": 0})
-    return ws
-
-
-# ---------------------------------------------------------------------------
-# シートコピー + 済・TP提出(UserForm1.CommandButton27)
-# ---------------------------------------------------------------------------
-
-
-def tp_title() -> Sheet:
-    ws = sheet_copy()
-    ws.shapes.append(_oval(110 - 6.25, 270 + 38.75, "済"))
-    ws.set(2, 1, "TP提出")
-    ws.shapes.append({"type": "textbox", "left": 400.0, "top": 150.0, "width": 520.0, "height": 300.0,
-                      "text": "キャスク先行TPです。\n試験結果の連絡をお願いします。", "size": 48, "font": "游ゴシック",
-                      "color": "000000", "fill": "", "line": 0, "line_color": "", "align": "l", "anchor": "t",
-                      "rotation": 90})
-    ws.page = {"print_area": None, "landscape": True, "fit": False, "zoom": 100, "center_h": True, "center_v": True,
-               "margins_in": [0.0] * 6}
     return ws
 
 

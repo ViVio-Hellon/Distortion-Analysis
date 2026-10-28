@@ -355,20 +355,23 @@ class Sheet:
         self.style(r, c, dg=True if on else None)
 
     # -- 並び替え(`Range.Sort` / Header=xlYes) --
-    def sort_rows(self, r1: int, c1: int, r2: int, c2: int, key_col: int, descending: bool = False) -> None:
+    def sort_rows(self, r1: int, c1: int, r2: int, c2: int, key_col: int, descending: bool = False,
+                  also: Iterable[tuple[int, int]] = ()) -> None:
         """r1 は見出し行。r1+1..r2 の行を key_col で並べ替え、c1..c2 の値と書式を動かす。
 
         Excel と同じく安定ソートで、キーが空の行は昇順・降順どちらでも末尾。
+        also の列範囲 [(開始列, 終了列), …] も同じ並びで動かす(範囲外でも行と一緒に動かしたい列)。
         """
         rows = list(range(r1 + 1, r2 + 1))
         blanks = [r for r in rows if self.get(r, key_col) is None]
         filled = [r for r in rows if self.get(r, key_col) is not None]
         filled.sort(key=lambda r: excel_sort_key(self.get(r, key_col)), reverse=descending)
         order = filled + blanks
-        snap_v = {(r, c): self.values.get((r, c)) for r in rows for c in range(c1, c2 + 1)}
-        snap_f = {(r, c): self.fmt.get((r, c)) for r in rows for c in range(c1, c2 + 1)}
+        cols = list(range(c1, c2 + 1)) + [c for a, b in also for c in range(a, b + 1)]
+        snap_v = {(r, c): self.values.get((r, c)) for r in rows for c in cols}
+        snap_f = {(r, c): self.fmt.get((r, c)) for r in rows for c in cols}
         for dst, src in zip(rows, order):
-            for c in range(c1, c2 + 1):
+            for c in cols:
                 v = snap_v[(src, c)]
                 if v is None:
                     self.values.pop((dst, c), None)

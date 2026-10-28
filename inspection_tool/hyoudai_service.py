@@ -10,7 +10,6 @@ VBA ではブックのシート(公差外・表題・積合せ票・表題_2)が
 ボタン:
     paste     UserForm3「貼付け出力」      シートコピー → ロット検索 → オーダー毎VC → 表題書き写し → 積合せ票発行
     simple    UserForm3「簡易貼付け出力」  ロット検索 → オーダー毎VC → 積合せ票発行 → 表題1枚で出力
-    tp        UserForm1「シートコピー」     表題を作り直して「済」・TP提出の文字を入れる
     candidates  直近Lot抜き取り(フォームを開いたとき)/ select・clear_select  LB1 の選択
 
 VBA が実行時エラーで止まる所では、そこまでの書き換えを残して止める(帳票と同じ)。
@@ -123,10 +122,6 @@ def _op_simple(cx: Ctx, p: dict) -> None:
     cx.sheets[hd.TITLE2] = hd.title_one(cx.kg, slip, cx.doc.get("items") or [], cx.doc.get("selected") or [])
 
 
-def _op_tp(cx: Ctx, p: dict) -> None:
-    cx.sheets[hd.TITLE] = hd.tp_title()
-
-
 def _op_candidates(cx: Ctx, p: dict) -> None:
     items = hd.recent_lots(settings.get("nas_data_dir"), cx.cho())
     if items is None:
@@ -151,7 +146,6 @@ def _op_clear_select(cx: Ctx, p: dict) -> None:
 OPS: dict[str, tuple[str, Callable[[Ctx, dict], None]]] = {
     "paste": ("貼付け出力", _op_paste),
     "simple": ("簡易貼付け出力", _op_simple),
-    "tp": ("シートコピー(TP提出)", _op_tp),
     "candidates": ("直近Lot抜き取り", _op_candidates),
     "select": ("候補の選択", _op_select),
     "clear_select": ("選択の解除", _op_clear_select),
@@ -175,7 +169,7 @@ def run(op: str, version: int, params: Optional[dict[str, Any]] = None) -> dict[
     except ValueError as e:
         runtime = VbaRuntimeError(13, f"型が一致しません({e})")
     cx.save_into()
-    if op in ("paste", "simple", "tp") and runtime is None:
+    if op in ("paste", "simple") and runtime is None:
         doc["last"] = {"op": op, "label": label, "at": db.now_text(),
                        "lot": ((cx._report or {}).get("lot") or {}).get("label", "")}
     new_version = db.write(lambda conn: store(conn, doc, version))

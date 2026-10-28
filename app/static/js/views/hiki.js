@@ -116,7 +116,7 @@ async function hyOp(op, params = {}, btn = null) {
       const r = await api("/api/hyoudai/op", { method: "POST", body: { op, version: hy.version, params } });
       (r.notes || []).forEach((n) => toast(n, "info"));
       if (r.runtime_error) toast(r.runtime_error, "bad", 12000);
-      else if (["paste", "simple", "tp"].includes(op)) {
+      else if (["paste", "simple"].includes(op)) {
         toast(`${r.done}をしました`, "ok");
         hySheet = op === "simple" ? "表題_2" : "表題";
       }

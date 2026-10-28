@@ -310,18 +310,18 @@ class 表題と積合せ票(WebBase):
         rep = self.get("/api/report").get_json()
         self.post("/api/report/op", {"op": "form", "version": rep["version"], "params": {"giji": True}})
         self.assertTrue(self.get("/api/hyoudai").get_json()["report"]["giji"])
-        # 簡易貼付け出力(候補を選んで表題_2)・TP提出
+        # 簡易貼付け出力(候補を選んで表題_2)
         hy = self.get("/api/hyoudai").get_json()
         ver = hy["version"]
         if hy["items"]:
             ver = self.post("/api/hyoudai/op", {"op": "select", "version": ver, "params": {"selected": [0]}}).get_json()["version"]
         r = self.post("/api/hyoudai/op", {"op": "simple", "version": ver}).get_json()
         self.assertNotIn("runtime_error", r, r)
-        r = self.post("/api/hyoudai/op", {"op": "tp", "version": r["version"]}).get_json()
-        self.assertIn("TP提出", self._text(f"/report/hyoudai?t={TOKEN}&sheet=%E8%A1%A8%E9%A1%8C"))
         self.assertEqual(self.get("/api/hyoudai").get_json()["sheets"], ["表題", "積合せ票", "表題_2"])
-        # 古い版は断る / 作っていないシートは断る
-        self.assertEqual(self.post("/api/hyoudai/op", {"op": "tp", "version": ver}).status_code, 409)
+        # 古い版は断る / TP提出(シートコピー)は移植しない
+        self.assertEqual(self.post("/api/hyoudai/op", {"op": "simple", "version": ver}).status_code, 409)
+        hy = self.get("/api/hyoudai").get_json()
+        self.assertEqual(self.post("/api/hyoudai/op", {"op": "tp", "version": hy["version"]}).status_code, 422)
         self.post("/api/settings", {"values": {"shikake_source": "auto"}})
 
     def test_引当一覧がなければシートコピーのあとで止まる(self):

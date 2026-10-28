@@ -73,11 +73,30 @@ class 並び替え(unittest.TestCase):
         self.assertEqual(got, ["-", "ｽﾄｱ(製品)", "異常", "高精度", "製品", "中精度", "廃棄", "廃棄(ｽﾄｱ)",
                                "廃棄(ｽﾎﾟｯﾄ)", "判定待ち", "不良"])
 
-    def test_時刻の列は並び替えの範囲外(self):
-        ws = sheet_with([{1: 1, 28: "中精度", 58: "a"}, {1: 2, 28: "高精度", 58: "b"}])
+    def test_時刻の列BEからBIも行と一緒に動く(self):
+        """VBA では BE〜BI が並び替えの範囲外で別の板の行に残った(利用者の指示で修正)。"""
+        ws = sheet_with([{1: 1, 28: "中精度", 57: "夜勤日付処理", 58: "a"}, {1: 2, 28: "高精度", 58: "b"}])
+        ws.font_color(2, 58, ro.RED)
         ro.sort_by_judgement(ws)
         self.assertEqual([ws.get(2, 1), ws.get(3, 1)], [2.0, 1.0])
-        self.assertEqual([ws.get(2, 58), ws.get(3, 58)], ["a", "b"])
+        self.assertEqual([ws.get(2, 58), ws.get(3, 58)], ["b", "a"])
+        self.assertEqual([ws.get(2, 57), ws.get(3, 57)], [None, "夜勤日付処理"])
+        self.assertEqual(ws.effective(3, 58).get("fc"), ro.RED)
+        ws.put(1, 45, "境界")                          # AS〜AZ の境界の表(1〜6行目)は動かさない
+        ro.sort_by_number_desc(ws)
+        self.assertEqual(ws.get(1, 45), "境界")
+        self.assertEqual([ws.get(2, 58), ws.get(3, 58)], ["b", "a"])
+
+    def test_作業時間は並び順によらない(self):
+        """VBA は B2 と C最終行だけを見ていた(並び替えで変わった)。全行の最早開始〜最遅終了にした。"""
+        d = lambda h, m: dt.datetime(2026, 10, 1, h, m)  # noqa: E731
+        rows = [{1: 1, 2: d(9, 0), 3: d(9, 10), 28: "中精度"}, {1: 2, 2: d(8, 0), 3: d(8, 10), 28: "高精度"},
+                {1: 3, 2: d(10, 0), 3: d(10, 30), 28: "中精度"}]
+        before = ro._working_minutes(sheet_with(rows), 4)
+        ws = sheet_with(rows)
+        ro.sort_by_judgement(ws)
+        self.assertEqual(ro._working_minutes(ws, 4), before)
+        self.assertAlmostEqual(before, 150, delta=6)    # 8:00〜10:30(Single なので約5.6分きざみ)
 
 
 class ロットNo変換(unittest.TestCase):

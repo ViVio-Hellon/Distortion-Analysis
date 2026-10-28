@@ -675,16 +675,21 @@ def load_db(cfg: DbConfig, kind: str, today: Optional[dt.date] = None) -> Loaded
         idx["受注"] = {_key(r.get("受注番号")): r for r in tables["受注"][1]}
     if "ロット" in tables:
         lots: dict[str, dict[str, Any]] = {}
+        by_insp: dict[str, dict[str, Any]] = {}
         for r in tables["ロット"][1]:
             lots.setdefault(_key(r.get("ﾛｯﾄ番号")), r)       # 工程ごとの行は先頭の行
+            i = _key(r.get("検査番号"))
+            if i.strip("0"):                                    # 元ロットの行は検査番号が 0000000000
+                by_insp.setdefault(i, r)
         idx["ロット"] = lots
+        idx["ロット検査番号"] = by_insp
     base = tables["引当"][1] if kind == "hiki" else tables["受注"][1]
     rows = []
     for src in base:
         related = {"引当": src} if kind == "hiki" else {"受注": src}
         if kind == "hiki":
             related["受注"] = idx.get("受注", {}).get(_key(src.get("受注番号")), {})
-            related["ロット"] = idx.get("ロット", {}).get(_key(src.get("ﾛｯﾄ番号")), {})
+            related["ロット"] = _find_lot(idx, src)
         row: list[Any] = [None] * len(headers)
         for head, spec in mapping.items():
             if head not in headers:
@@ -700,6 +705,24 @@ def load_db(cfg: DbConfig, kind: str, today: Optional[dt.date] = None) -> Loaded
                      "(表題・積合せ票には使いません)。")
     when = f"台帳の作成 {made}" if made else (_file_time(p) if p else "")
     return Loaded(kind, "db", p or "", when, headers, rows, [n for n in notes if n])
+
+
+def _find_lot(idx: dict[str, dict[str, dict[str, Any]]], src: dict[str, Any]) -> dict[str, Any]:
+    """引当のロットの行(製造寸法など)を SIKALOT から探す。
+
+    1. ロット番号が同じ行  2. 検査番号が同じ行
+    3. 元ロット(末尾を 0 にしたロット。検査で分けた H573N51・H573N52 の元は H573N50。寸法は同じ)
+    """
+    lots, by_insp = idx.get("ロット", {}), idx.get("ロット検査番号", {})
+    lot = _key(src.get("ﾛｯﾄ番号"))
+    if lot in lots:
+        return lots[lot]
+    insp = _key(src.get("検査番号"))
+    if insp.strip("0") and insp in by_insp:
+        return by_insp[insp]
+    if len(lot) > 1 and lot[-1] != "0" and (lot[:-1] + "0") in lots:
+        return lots[lot[:-1] + "0"]
+    return {}
 
 
 def probe_db(cfg: DbConfig) -> list[dict[str, Any]]:

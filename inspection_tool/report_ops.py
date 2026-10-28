@@ -176,8 +176,13 @@ def write_data(ws: Sheet, li: LotInput, opts: Options) -> None:
 
 
 def _working_minutes(ws: Sheet, last: int) -> float:
-    """作業時間(分)。`Max/Min(B2, C最終行)` を Single で計算(帳票印刷設定・CalcWorkingTime)。"""
-    vals = [v for v in (ws.get(2, 2), ws.get(last, 3)) if v is not None and not isinstance(v, str)]
+    """作業時間(分)。最も早い開始〜最も遅い終了を Single で計算(帳票印刷設定・CalcWorkingTime)。
+
+    VBA は `Max/Min(B2, C最終行)` の2つのセルだけを見ていたため、並び替えの前後で値が変わった。
+    利用者の指示で、2行目〜最終行の開始(B)・終了(C)すべての最大・最小にした(並び順によらない)。
+    """
+    cells = [ws.get(r, c) for r in range(2, last + 1) for c in (2, 3)]
+    vals = [v for v in cells if v is not None and not isinstance(v, (str, bool))]
     nums = [vc.to_serial(v) if not isinstance(v, (int, float)) else float(v) for v in vals]
     mx = vc.f32(max(nums)) if nums else 0.0
     mn = vc.f32(min(nums)) if nums else 0.0
@@ -434,14 +439,19 @@ def _minus_day(v: Any) -> dt.datetime:
     return d - dt.timedelta(days=1)
 
 
+# BE〜BI(夜勤日付処理・開始/終了の日付と時刻)は VBA の並び替え範囲(A:AQ)の外で、行と一緒に動かず
+# 別の板の行に残っていた。利用者の指示で、並び替えのとき A:AQ と同じ並びで動かす。
+TIME_COLS = (57, 61)
+
+
 def sort_by_judgement(ws: Sheet) -> None:
-    """並び替え: A1:AQ79 を AB 列昇順(ふりがな順)。"""
-    ws.sort_rows(1, 1, 79, 43, key_col=28)
+    """並び替え: A1:AQ79 を AB 列昇順(ふりがな順)。BE〜BI も一緒に動かす(修正)。"""
+    ws.sort_rows(1, 1, 79, 43, key_col=28, also=[TIME_COLS])
 
 
 def sort_by_number_desc(ws: Sheet) -> None:
-    """並び替え2: A1:AQ60 を A 列降順。"""
-    ws.sort_rows(1, 1, 60, 43, key_col=1, descending=True)
+    """並び替え2: A1:AQ60 を A 列降順。BE〜BI も一緒に動かす(修正)。"""
+    ws.sort_rows(1, 1, 60, 43, key_col=1, descending=True, also=[TIME_COLS])
 
 
 def sampling(ws: Sheet, last: int) -> None:
