@@ -241,24 +241,31 @@ class 帳票(WebBase):
         self.assertEqual(r["state"]["form"]["M"][:2], ["10", "1"])
 
 
+def write_shikake_texts():
+    """その日の sikahik・sikaodr(H573N51 に引当1件、オーダー 40424020 の VC 208PRFI)。"""
+    import datetime as _dt
+    folder = tempfile.mkdtemp()
+    today = _dt.date.today().strftime("%Y%m%d")
+    line = list(" " * 6400)
+
+    def put(pos, text):
+        line[pos - 1:pos - 1 + len(text)] = list(text)
+    put(1, "00000001"); put(11, "40424020"); put(21, "H573N51"); put(31, "N050395")
+    put(80 + 1071, "01"); put(1153, "KEN "); put(1185, "    1000"); put(1201, "    1000"); put(1217, "250919")
+    put(941, "  100.0"); put(3173, "  1000.0"); put(3189, "  1000.0"); put(3692, "A"); put(3693, "923")
+    put(204, "ﾀｲﾜﾝ"); put(595, "  10.000"); put(603, "  1528.0"); put(611, "  3053.0")
+    with open(os.path.join(folder, f"sikahik{today}.txt"), "w", encoding="cp932", newline="") as f:
+        f.write("".join(line) + "\r\n")
+    oline = list(" " * 4900)
+    oline[1:9] = list("40424020"); oline[250:257] = list("208PRFI")
+    with open(os.path.join(folder, f"sikaodr{today}.txt"), "w", encoding="cp932", newline="") as f:
+        f.write(" " * 10 + "\r\n" + "".join(oline) + "\r\n")
+    return folder
+
+
 class 仕掛データ(WebBase):
     def test_オフラインのテキストを取り込んで帳票のロットを引く(self):
-        import datetime as _dt
-        folder = tempfile.mkdtemp()
-        today = _dt.date.today().strftime("%Y%m%d")
-        line = list(" " * 6400)
-        def put(pos, text):
-            line[pos - 1:pos - 1 + len(text)] = list(text)
-        put(1, "00000001"); put(11, "40424020"); put(21, "H573N51"); put(31, "N050395")
-        put(80 + 1071, "01"); put(1153, "KEN "); put(1185, "    1000"); put(1201, "    1000"); put(1217, "250919")
-        put(941, "  100.0"); put(3173, "  1000.0"); put(3189, "  1000.0"); put(3692, "A"); put(3693, "923")
-        put(204, "ﾀｲﾜﾝ"); put(595, "  10.000"); put(603, "  1528.0"); put(611, "  3053.0")
-        with open(os.path.join(folder, f"sikahik{today}.txt"), "w", encoding="cp932", newline="") as f:
-            f.write("".join(line) + "\r\n")
-        oline = list(" " * 4900)
-        oline[1:9] = list("40424020"); oline[250:257] = list("208PRFI")
-        with open(os.path.join(folder, f"sikaodr{today}.txt"), "w", encoding="cp932", newline="") as f:
-            f.write(" " * 10 + "\r\n" + "".join(oline) + "\r\n")
+        folder = write_shikake_texts()
         self.post("/api/settings", {"values": {"shikake_text_dir": folder, "shikake_db_dir": os.path.join(folder, "なし"),
                                                "shikake_source": "auto"}})
         r = self.post("/api/shikake/import", {"kind": "both"}).get_json()
@@ -275,6 +282,60 @@ class 仕掛データ(WebBase):
         self.post("/api/settings", {"values": {"shikake_text_dir": os.path.join(folder, "x")}})
         self.assertEqual(self.post("/api/shikake/import", {"kind": "hiki"}).status_code, 422)
         self.assertTrue(self.get("/api/shikake/status").get_json()["lists"][0]["loaded"])
+
+
+class 表題と積合せ票(WebBase):
+    def test_貼付け出力から印刷まで(self):
+        st = self.get("/api/report").get_json()
+        j = self.post("/api/report/build", dict(LOT, version=st["version"], answers=[])).get_json()
+        folder = write_shikake_texts()
+        self.post("/api/settings", {"values": {"shikake_text_dir": folder, "shikake_db_dir": os.path.join(folder, "なし"),
+                                               "shikake_source": "offline"}})
+        self.post("/api/shikake/import", {"kind": "both"})
+        hy = self.get("/api/hyoudai").get_json()
+        self.assertTrue(hy["lists"]["hiki"] and hy["report"])
+        r = self.post("/api/hyoudai/op", {"op": "candidates", "version": hy["version"]}).get_json()
+        self.assertNotIn("runtime_error", r)
+        r = self.post("/api/hyoudai/op", {"op": "paste", "version": r["version"]}).get_json()
+        self.assertNotIn("runtime_error", r, r)
+        hy = self.get("/api/hyoudai").get_json()
+        self.assertEqual(hy["sheets"], ["表題", "積合せ票"])
+        page = self._text(f"/report/hyoudai?t={TOKEN}&sheet=%E8%A1%A8%E9%A1%8C")
+        self.assertIn("H573N51", page)
+        slip = self._text(f"/report/hyoudai?t={TOKEN}&sheet=%E7%A9%8D%E5%90%88%E3%81%9B%E7%A5%A8&embed=1")
+        self.assertIn("40424020", slip)
+        self.assertIn("923", slip)
+        self.assertTrue(self.get("/api/progress", **LOT).get_json()["hiki"]["done"])
+        # 疑似引当は帳票のフォーム(UserForm3)に持つ
+        rep = self.get("/api/report").get_json()
+        self.post("/api/report/op", {"op": "form", "version": rep["version"], "params": {"giji": True}})
+        self.assertTrue(self.get("/api/hyoudai").get_json()["report"]["giji"])
+        # 簡易貼付け出力(候補を選んで表題_2)・TP提出
+        hy = self.get("/api/hyoudai").get_json()
+        ver = hy["version"]
+        if hy["items"]:
+            ver = self.post("/api/hyoudai/op", {"op": "select", "version": ver, "params": {"selected": [0]}}).get_json()["version"]
+        r = self.post("/api/hyoudai/op", {"op": "simple", "version": ver}).get_json()
+        self.assertNotIn("runtime_error", r, r)
+        r = self.post("/api/hyoudai/op", {"op": "tp", "version": r["version"]}).get_json()
+        self.assertIn("TP提出", self._text(f"/report/hyoudai?t={TOKEN}&sheet=%E8%A1%A8%E9%A1%8C"))
+        self.assertEqual(self.get("/api/hyoudai").get_json()["sheets"], ["表題", "積合せ票", "表題_2"])
+        # 古い版は断る / 作っていないシートは断る
+        self.assertEqual(self.post("/api/hyoudai/op", {"op": "tp", "version": ver}).status_code, 409)
+        self.post("/api/settings", {"values": {"shikake_source": "auto"}})
+
+    def test_引当一覧がなければシートコピーのあとで止まる(self):
+        from inspection_tool import db
+        st = self.get("/api/report").get_json()
+        self.post("/api/report/build", dict(LOT, version=st["version"], answers=[]))
+        db.write(lambda conn: conn.execute("DELETE FROM lot_documents WHERE kind IN ('hiki_list','hyoudai')"))
+        hy = self.get("/api/hyoudai").get_json()
+        r = self.post("/api/hyoudai/op", {"op": "paste", "version": hy["version"]}).get_json()
+        self.assertIn("実行時エラー9", r["runtime_error"])
+        hy = self.get("/api/hyoudai").get_json()
+        self.assertEqual(hy["sheets"], ["表題"])            # VBA と同じく、空の表題だけ残る
+        self.assertIsNone(hy["last"])
+        self.assertFalse(self.get("/api/progress", **LOT).get_json()["hiki"]["done"])
 
 
 class ゼロ点と設定(WebBase):

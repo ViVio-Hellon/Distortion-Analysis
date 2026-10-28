@@ -6,7 +6,7 @@ import os
 
 from flask import Blueprint, Response, jsonify
 
-from inspection_tool import db, got_correction, report_service, report_view, settings, shikake_service, workspace
+from inspection_tool import db, got_correction, hyoudai_service, report_service, report_view, settings, shikake_service, workspace
 from inspection_tool import vba_compat as vc
 
 from .. import ApiError
@@ -324,6 +324,19 @@ def shikake_import():
     if errors and not done:
         raise ApiError("\n".join(errors), 422, "not_loaded")
     return jsonify({"done": done, "errors": errors})
+
+
+@bp.get("/api/hyoudai")
+@refusals
+def hyoudai_state():
+    return jsonify(hyoudai_service.view())
+
+
+@bp.post("/api/hyoudai/op")
+@refusals
+def hyoudai_op():
+    b = body()
+    return jsonify(hyoudai_service.run(str(b.get("op", "")), int(b.get("version") or 0), b.get("params") or {}))
 
 
 @bp.get("/api/shikake/lot")

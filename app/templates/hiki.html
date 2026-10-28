@@ -20,6 +20,38 @@
   </div>
   <div class="scroll" id="lotTable" style="margin-top:6px"></div>
 </section>
+<section class="panel" style="margin-bottom:10px" id="hyPanel">
+  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">表題・積合せ票</h2>
+    <span class="small muted" id="hyInfo"></span>
+    <span class="grow"></span>
+    <label class="small" title="引当データがなくても表題をまとめたいとき(中精度側を高精度側から写す。K 印は付けない)">
+      <input type="checkbox" id="giji"> 疑似引当</label>
+    <button type="button" class="btn primary strong" data-hy="paste" title="シートコピー → ロット検索 → オーダー毎VC → 表題書き写し → 積合せ票発行">貼付け出力</button>
+    <button type="button" class="btn" data-hy="simple" title="ロット検索 → オーダー毎VC → 積合せ票発行 → 表題1枚で出力(下の候補で選んだロット)">簡易貼付け出力</button>
+    <button type="button" class="btn ghost" data-hy="tp" title="表題を作り直して「済」の丸印と TP提出の文字を入れる">TP提出(シートコピー)</button>
+  </div>
+  <div class="hy-grid">
+    <div>
+      <div class="row" style="align-items:center;gap:8px">
+        <b class="small">積合せの候補(同じ板厚の直近ロット)</b>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" data-hy="candidates">候補を読み直す</button>
+        <button type="button" class="btn sm ghost" data-hy="clear_select">選択を外す</button>
+      </div>
+      <div class="scroll" id="hyItems" style="max-height:260px;margin-top:4px"></div>
+      <p class="small muted" style="margin:4px 0 0">簡易貼付け出力は、ここで選んだロット(最大7つ)を「表題_2」に並べ、積合せ票にロット数と一覧を入れます。</p>
+    </div>
+    <div>
+      <div class="row" style="align-items:center;gap:8px">
+        <div class="seg" role="radiogroup" aria-label="シート" id="hyTabs"></div>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" id="hyPrint">印刷ページを開く</button>
+      </div>
+      <div id="hyPreview" class="hy-preview"><p class="muted small">まだ作っていません。</p></div>
+    </div>
+  </div>
+</section>
 <details class="panel" id="listPanel">
   <summary><b>一覧を見る</b> <span class="small muted">(引当一覧 136 列・オーダー一覧 50 列。VBA のシートと同じ)</span></summary>
   <div class="row" style="align-items:center;gap:8px;margin-top:8px">

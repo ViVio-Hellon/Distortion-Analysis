@@ -175,9 +175,9 @@ def _op_spin(ws: Sheet, doc: dict[str, Any], opts: ro.Options, now: dt.datetime,
 
 def _op_form_settings(ws: Sheet, doc: dict[str, Any], opts: ro.Options, now: dt.datetime, ask: Asker,
                       p: dict) -> None:
-    """色設定(CheckBox1〜3・TextBox1〜3)。TextBox は数値でない/0未満/255超えなら 0(TextBox_Change)。"""
+    """色設定(CheckBox1〜3・TextBox1〜3)と疑似引当(giji)。TextBox は数値でない/0未満/255超えなら 0(TextBox_Change)。"""
     f = _form(doc)
-    for k in ("cb1", "cb2", "cb3"):
+    for k in ("cb1", "cb2", "cb3", "giji"):
         if k in p:
             f[k] = bool(p[k])
     if "rgb" in p:

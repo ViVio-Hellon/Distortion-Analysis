@@ -143,14 +143,20 @@ def progress(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
 
 
 def _hiki_progress() -> dict:
-    """工程⑤: 今日、引当一覧を取り込んだか。"""
+    """工程⑤: いまの帳票で表題・積合せ票を出したか(まだなら仕掛データの取り込み状況)。"""
+    import json
     with db.reading() as conn:
         row = conn.execute("SELECT updated_at FROM lot_documents WHERE kind='hiki_list' AND lot_key='current'").fetchone()
+        hy = conn.execute("SELECT doc FROM lot_documents WHERE kind='hyoudai' AND lot_key='current'").fetchone()
+        rep = conn.execute("SELECT doc FROM lot_documents WHERE kind='report' AND lot_key='current'").fetchone()
+    last = (json.loads(hy[0]).get("last") or {}) if hy else {}
+    created = str(json.loads(rep[0]).get("created_at", "")).replace("T", " ") if rep else ""
+    if last.get("op") in ("paste", "simple") and created and str(last.get("at", "")) >= created:
+        return {"done": True, "text": f"{last.get('label', '')} {str(last.get('at', ''))[11:16]}"}
     if row is None:
         return {"done": False, "text": "仕掛データ未取込"}
     when = str(row[0])
-    today = dt.date.today().isoformat()
-    return {"done": when.startswith(today), "text": f"引当一覧 {when[5:16].replace('-', '/')}"}
+    return {"done": False, "text": f"引当一覧 {when[5:16].replace('-', '/')}"}
 
 
 def _read_jyouban(e: nas_data.LotEntry, plate: str) -> jyouban.Jyouban:

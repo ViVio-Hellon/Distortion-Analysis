@@ -166,3 +166,22 @@ def excel_report():
     except OSError as e:
         raise ApiError(f"保存できませんでした: {path}({e})", 422, "os_error")
     return jsonify({"path": path, "message": f"保存しました: {path}"})
+
+
+# ---------------------------------------------------------------------------
+# 表題・積合せ票・表題_2
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/report/hyoudai")
+@refusals
+def report_hyoudai():
+    from inspection_tool import hyoudai_service, hyoudai_view
+    name = arg("sheet", "表題")
+    ws = hyoudai_service.sheet(name)
+    zoom = 0.4
+    try:
+        zoom = min(1.0, max(0.1, float(arg("zoom", "0.4"))))
+    except ValueError:
+        pass
+    return _html(hyoudai_view.render_page(ws, name, embed=flag("embed"), zoom=zoom))

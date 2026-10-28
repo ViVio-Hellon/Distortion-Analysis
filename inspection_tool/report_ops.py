@@ -92,7 +92,7 @@ class Options:
 def new_form() -> dict[str, Any]:
     """UserForm3 の既定値(frx の値)。"""
     return {"H": ["0"] * 6, "M": ["0"] * 6, "N0": "0", "cb1": True, "cb2": True, "cb3": False,
-            "rgb": ["255", "200", "200"], "lot_tmp": "", "temp_atu": ""}
+            "rgb": ["255", "200", "200"], "lot_tmp": "", "temp_atu": "", "giji": False}
 
 
 def fill_color(form: dict[str, Any]) -> str:

@@ -4,9 +4,12 @@
 そのため Python 側も「値と書式を持つシート」を持ち、VBA と同じ番地・同じ順番で読み書きする。
 
 書式はセルごとに次のキーを持つ(無いキーは既定):
-    fc 文字色 "RRGGBB" / bg 塗り "RRGGBB" / u 下線 / b 太字 / sz 文字サイズ / al 横位置("c")
-    bd 罫線 [左, 上, 右, 下]("" なし / "t" 細線 / "m" 中太線) / dg 右上がり斜線
+    fc 文字色 "RRGGBB" / bg 塗り "RRGGBB" / u 下線 / b 太字 / sz 文字サイズ / fn フォント名
+    al 横位置("l" 左 / "c" 中央 / "r" 右) / va 縦位置("t" 上 / "c" 中央。無ければ下) / w 折り返す
+    bd 罫線 [左, 上, 右, 下]("" なし / "t" 細線 / "m" 中太線 / "d" 破線) / dg 右上がり斜線
 列ごとの既定(列全体に書式を付けた場合)は `col_fmt`、シート全体は `base`。
+表題・積合せ票のように紙面の形が決まっているシートは、列幅(文字数)・行の高さ(pt)・
+セルの結合・図形(楕円・テキストボックス)・ページ設定も持つ。
 """
 from __future__ import annotations
 
@@ -217,6 +220,13 @@ class Sheet:
         self.base: dict[str, Any] = {}
         self.hidden_cols: set[int] = set()
         self.page: dict[str, Any] = {}
+        self.col_widths: dict[int, float] = {}      # 文字数(Excel の列幅)
+        self.row_heights: dict[int, float] = {}     # pt
+        self.default_col_width = 9.0
+        self.default_row_height = 18.75
+        self.merges: list[list[int]] = []           # [r1, c1, r2, c2]
+        self.shapes: list[dict[str, Any]] = []      # 図形(位置・大きさは pt)
+        self.tab = ""                               # シート見出しの色
 
     # -- 値 --
     def get(self, r: int, c: int) -> Any:
@@ -229,6 +239,20 @@ class Sheet:
             self.values.pop((r, c), None)
         else:
             self.values[(r, c)] = val
+
+    def put(self, r: int, c: int, v: Any) -> None:
+        """`Cells(r, c) = 別のセル`(セルからセルへ写すときは型のまま入る。"04103685" は文字のまま)。"""
+        if v is None:
+            self.values.pop((r, c), None)
+        else:
+            self.values[(r, c)] = v
+
+    def clear(self, r1: int, c1: int, r2: int, c2: int) -> None:
+        """`Range.Clear`(値と書式を消す)。"""
+        for key in [k for k in self.values if r1 <= k[0] <= r2 and c1 <= k[1] <= c2]:
+            del self.values[key]
+        for key in [k for k in self.fmt if r1 <= k[0] <= r2 and c1 <= k[1] <= c2]:
+            del self.fmt[key]
 
     def clear_contents(self, r1: int, c1: int, r2: int, c2: int) -> None:
         for (r, c) in list(self.values):
@@ -366,6 +390,13 @@ class Sheet:
             "base": self.base,
             "hidden_cols": sorted(self.hidden_cols),
             "page": self.page,
+            "col_widths": {str(c): w for c, w in self.col_widths.items()},
+            "row_heights": {str(r): h for r, h in self.row_heights.items()},
+            "default_col_width": self.default_col_width,
+            "default_row_height": self.default_row_height,
+            "merges": self.merges,
+            "shapes": self.shapes,
+            "tab": self.tab,
         }
 
     @classmethod
@@ -377,6 +408,13 @@ class Sheet:
         s.base = d.get("base", {})
         s.hidden_cols = set(d.get("hidden_cols", []))
         s.page = d.get("page", {})
+        s.col_widths = {int(c): float(w) for c, w in d.get("col_widths", {}).items()}
+        s.row_heights = {int(r): float(h) for r, h in d.get("row_heights", {}).items()}
+        s.default_col_width = float(d.get("default_col_width", 9.0))
+        s.default_row_height = float(d.get("default_row_height", 18.75))
+        s.merges = [list(m) for m in d.get("merges", [])]
+        s.shapes = [dict(x) for x in d.get("shapes", [])]
+        s.tab = d.get("tab", "")
         return s
 
     def copy(self) -> "Sheet":

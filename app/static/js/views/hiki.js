@@ -1,5 +1,5 @@
 // 引当・積合せ(仕掛データの取り込みと、帳票のロットの引当)
-import { api, busy, el, refreshSteps, toast, toastError } from "../app.js";
+import { api, busy, el, refreshSteps, reportUrl, toast, toastError } from "../app.js";
 
 const MODE = { auto: "読み方: 自動(オンライン時は仕掛台帳 sqlite・オフライン時はテキスト)", online: "読み方: いつもオンライン(仕掛台帳)", offline: "読み方: いつもオフライン(テキスト)" };
 let offset = 0;
@@ -55,13 +55,96 @@ async function doImport(kind, btn) {
     const r = await api("/api/shikake/import", { method: "POST", body: { kind } });
     r.done.forEach((d) => toast(`${d.name}を取り込みました(${d.source_name}・${d.rows} 件)`, "ok"));
     r.errors.forEach((e) => toast(e, "bad"));
-    await refresh();
+    await refresh().then(() => {
+  // UserForm_Activate と同じく、開くたびに直近Lot抜き取り(一覧を入れ直すので選択は外れる)
+  if (hy && hy.report) hyOp("candidates");
+});
     refreshSteps();
   });
 }
 
+// ---- 表題・積合せ票 ----
+let hy = null;
+let hySheet = localStorage.getItem("aim.hySheet") || "表題";
+
+function hyInfo(s) {
+  const r = s.report;
+  if (!r) return "帳票がありません(工程④で帳票出力)";
+  const m = r.M.slice(1).map((v, i) => `${i + 1}:${v}`).join(" ");
+  const last = s.last ? `　前回: ${s.last.label} ${String(s.last.at).slice(11, 16)}` : "";
+  return `現帳票 ${r.lot_tmp || ""} ${r.temp_atu || ""}　中精度梱包 ${m}${last}`;
+}
+
+function renderItems(s) {
+  const box = document.getElementById("hyItems");
+  if (!s.items.length) { box.replaceChildren(el("p", { class: "muted small" }, "候補がありません。「候補を読み直す」で NAS から探します。")); return; }
+  const sel = new Set(s.selected);
+  const rows = s.items.map((it, i) => el("tr", { class: "click" + (sel.has(i) ? " sel" : ""), onclick: () => toggleItem(i) },
+    el("td", {}, el("input", { type: "checkbox", checked: sel.has(i), tabindex: "-1" })),
+    ...it.map((v) => el("td", {}, v || ""))));
+  box.replaceChildren(el("table", { class: "t small" },
+    el("tr", {}, el("th", {}, ""), el("th", {}, "LotNo"), el("th", {}, "最終更新(ITAINFO)"), el("th", {}, "板厚")), ...rows));
+}
+
+function renderPreview(s) {
+  const tabs = document.getElementById("hyTabs");
+  const names = ["表題", "積合せ票", "表題_2"];
+  if (!s.sheets.includes(hySheet) && s.sheets.length) hySheet = s.sheets[0];
+  tabs.replaceChildren(...names.map((n) => el("label", {},
+    el("input", { type: "radio", name: "hySheet", value: n, checked: n === hySheet, disabled: !s.sheets.includes(n),
+      onchange: () => { hySheet = n; localStorage.setItem("aim.hySheet", n); renderPreview(hy); } }),
+    el("span", {}, n))));
+  const box = document.getElementById("hyPreview");
+  document.getElementById("hyPrint").disabled = !s.sheets.includes(hySheet);
+  if (!s.sheets.includes(hySheet)) { box.replaceChildren(el("p", { class: "muted small", style: "padding:8px" }, "まだ作っていません。")); return; }
+  box.replaceChildren(el("iframe", { title: hySheet, src: reportUrl("/report/hyoudai", { sheet: hySheet, embed: 1, zoom: 0.55, v: s.version }) }));
+}
+
+async function loadHy() {
+  hy = await api("/api/hyoudai");
+  document.getElementById("hyInfo").textContent = hyInfo(hy);
+  const g = document.getElementById("giji");
+  g.checked = !!hy.report?.giji; g.disabled = !hy.report;
+  document.querySelectorAll("[data-hy=paste],[data-hy=simple],[data-hy=candidates]").forEach((b) => { b.disabled = !hy.report; });
+  renderItems(hy);
+  renderPreview(hy);
+}
+
+async function hyOp(op, params = {}, btn = null) {
+  const go = async () => {
+    try {
+      const r = await api("/api/hyoudai/op", { method: "POST", body: { op, version: hy.version, params } });
+      (r.notes || []).forEach((n) => toast(n, "info"));
+      if (r.runtime_error) toast(r.runtime_error, "bad", 12000);
+      else if (["paste", "simple", "tp"].includes(op)) {
+        toast(`${r.done}をしました`, "ok");
+        hySheet = op === "simple" ? "表題_2" : "表題";
+      }
+    } catch (e) { toastError(e); }
+    await loadHy();
+    refreshSteps();
+  };
+  if (btn) await busy(btn, go); else await go();
+}
+
+function toggleItem(i) {
+  const sel = new Set(hy.selected);
+  if (sel.has(i)) sel.delete(i); else sel.add(i);
+  hyOp("select", { selected: [...sel] });
+}
+
+document.querySelectorAll("[data-hy]").forEach((b) => b.addEventListener("click", (e) => hyOp(b.dataset.hy, {}, e.currentTarget)));
+document.getElementById("hyPrint").addEventListener("click", () => window.open(reportUrl("/report/hyoudai", { sheet: hySheet }), "_blank"));
+document.getElementById("giji").addEventListener("change", async (e) => {
+  try {
+    const rep = await api("/api/report");
+    await api("/api/report/op", { method: "POST", body: { op: "form", version: rep.version, params: { giji: e.target.checked } } });
+  } catch (err) { toastError(err); }
+  await loadHy();
+});
+
 async function refresh() {
-  try { await loadStatus(); await loadLot(); if (document.getElementById("listPanel").open) await loadList(); }
+  try { await loadStatus(); await loadLot(); await loadHy(); if (document.getElementById("listPanel").open) await loadList(); }
   catch (e) { toastError(e); }
 }
 
@@ -73,4 +156,7 @@ let timer = null;
 document.getElementById("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; loadList().catch(toastError); }, 300); });
 document.getElementById("prev").addEventListener("click", () => { offset = Math.max(0, offset - LIMIT); loadList().catch(toastError); });
 document.getElementById("next").addEventListener("click", () => { offset += LIMIT; loadList().catch(toastError); });
-refresh();
+refresh().then(() => {
+  // UserForm_Activate と同じく、開くたびに直近Lot抜き取り(一覧を入れ直すので選択は外れる)
+  if (hy && hy.report) hyOp("candidates");
+});
