@@ -1,0 +1,219 @@
+/**
+ * 板歪み可視化アプリケーション
+ * レスポンシブデザイン対応スタイルシート
+ */
+
+/* レスポンシブ対応 */
+@media (max-width: 1200px) {
+    :root {
+        --sidebar-width: 280px;
+    }
+}
+
+@media (max-width: 992px) {
+    :root {
+        --sidebar-width: 250px;
+    }
+    
+    .legend-title {
+        font-size: var(--font-size-xs);
+    }
+    
+    .controls-overlay {
+        top: var(--spacing-sm);
+        right: var(--spacing-sm);
+    }
+    
+    .color-legend {
+        bottom: var(--spacing-sm);
+        right: var(--spacing-sm);
+        width: 200px;
+        padding: var(--spacing-sm);
+    }
+}
+
+@media (max-width: 768px) {
+    :root {
+        --sidebar-width: 0px;
+    }
+    
+    .app-container {
+        grid-template-areas:
+            "header header"
+            "main main";
+    }
+    
+    .sidebar {
+        position: fixed;
+        left: 0;
+        top: var(--header-height);
+        width: 280px;
+        transform: translateX(-100%);
+        z-index: 100;
+    }
+    
+    .sidebar.active {
+        transform: translateX(0);
+    }
+    
+    .sidebar-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .header-info {
+        display: none;
+    }
+    
+    .welcome-features {
+        grid-template-columns: 1fr;
+    }
+    
+    .analysis-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .sample-data-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    
+    .export-options {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 576px) {
+    :root {
+        --header-height: 50px;
+    }
+    
+    .header-title h1 {
+        font-size: var(--font-size-md);
+    }
+    
+    .header-title .logo {
+        font-size: var(--font-size-lg);
+    }
+    
+    .panel-group {
+        padding: var(--spacing-sm);
+    }
+    
+    .view-tab {
+        padding: var(--spacing-xs) var(--spacing-sm);
+        font-size: var(--font-size-sm);
+    }
+    
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .modal-body {
+        padding: var(--spacing-md);
+    }
+    
+    .export-options, .sample-data-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .welcome-overlay .welcome-content {
+        width: 95%;
+    }
+    
+    .color-legend {
+        width: 150px;
+        font-size: var(--font-size-xs);
+    }
+}
+
+/* 高DPI対応 */
+@media (min-resolution: 192dpi) {
+    :root {
+        --shadow-sm: 0 1px 2px rgba(0,0,0,0.1), 0 1px 1px rgba(0,0,0,0.16);
+        --shadow-md: 0 2px 4px rgba(0,0,0,0.1), 0 2px 3px rgba(0,0,0,0.16);
+        --shadow-lg: 0 5px 10px rgba(0,0,0,0.1), 0 3px 3px rgba(0,0,0,0.16);
+    }
+    
+    input[type="range"]::-webkit-slider-thumb {
+        width: 18px;
+        height: 18px;
+    }
+}
+
+/* 印刷用スタイル */
+@media print {
+    body {
+        background-color: white;
+    }
+    
+    .app-container {
+        max-height: none;
+        height: auto;
+        display: block;
+    }
+    
+    header, .sidebar, .view-tabs, .controls-overlay, .sidebar-toggle {
+        display: none;
+    }
+    
+    .main-content {
+        height: auto;
+        overflow: visible;
+    }
+    
+    .view-panel {
+        position: static;
+        display: block;
+        height: auto;
+        overflow: visible;
+        page-break-after: always;
+    }
+    
+    .view-panel:not(.active) {
+        display: none;
+    }
+    
+    #three-container {
+        height: 500px;
+    }
+    
+    .color-legend {
+        position: static;
+        margin: var(--spacing-md) 0;
+        width: 100%;
+    }
+    
+    .chart-container {
+        height: 400px;
+    }
+}
+
+/* 高さが小さい画面への対応 */
+@media (max-height: 700px) {
+    :root {
+        --header-height: 50px;
+        --spacing-md: 12px;
+        --spacing-lg: 16px;
+    }
+    
+    .panel-body {
+        padding: var(--spacing-sm);
+    }
+    
+    .form-group {
+        margin-bottom: var(--spacing-sm);
+    }
+    
+    .chart-container {
+        height: 250px;
+    }
+    
+    .modal-content {
+        max-height: 95vh;
+    }
+    
+    .modal-body {
+        max-height: 75vh;
+    }
+}

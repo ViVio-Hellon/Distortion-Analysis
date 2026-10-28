@@ -1,0 +1,72 @@
+// 設定(参照先・出力先・引当DB・判定の決まり)
+import { api, busy, el, toast, toastError } from "../app.js";
+
+let fields = [];
+
+function inputFor(f) {
+  const v = f.value;
+  if (f.kind === "dirs" || f.kind === "list") {
+    return el("textarea", { rows: Math.max(2, (v || []).length + 1), "data-key": f.key }, (v || []).join("\n"));
+  }
+  const inp = el("input", { type: "text", value: v ?? "", "data-key": f.key, style: "flex:1;min-width:360px" });
+  if (["dir", "file", "file_or_dir"].includes(f.kind)) {
+    const b = el("button", { type: "button", class: "btn", onclick: () => browse(inp, f.kind) }, "参照…");
+    return el("div", { class: "row", style: "align-items:center" }, inp, b);
+  }
+  return inp;
+}
+
+function render() {
+  const groups = {};
+  fields.forEach((f) => { (groups[f.group] ||= []).push(f); });
+  document.getElementById("groups").replaceChildren(...Object.entries(groups).map(([g, list]) =>
+    el("section", { class: "panel" }, el("h2", {}, g),
+      ...list.map((f) => el("label", { class: "field", style: "margin-bottom:10px" },
+        el("span", {}, el("b", { style: "color:var(--ink)" }, f.label), f.is_default ? el("span", { class: "small" }, "(既定値)") : ""),
+        inputFor(f), el("span", { class: "small" }, f.help))))));
+}
+
+async function load() {
+  const r = await api("/api/settings");
+  fields = r.fields;
+  document.getElementById("dataDir").textContent = r.data_dir;
+  render();
+}
+
+async function save() {
+  const values = {};
+  document.querySelectorAll("[data-key]").forEach((x) => {
+    const f = fields.find((ff) => ff.key === x.dataset.key);
+    const raw = x.value;
+    values[f.key] = raw.trim() === "" && !["dirs", "list"].includes(f.kind) && f.kind !== "text" ? f.default : raw;
+    if (["dirs", "list"].includes(f.kind) && raw.trim() === "") values[f.key] = f.default;
+  });
+  const r = await api("/api/settings", { method: "POST", body: { values } });
+  fields = r.fields; render(); toast(r.message, "ok");
+}
+
+// フォルダ・ファイルの参照(サーバーの PC のフォルダを見る)
+async function browse(target, kind) {
+  const dlg = document.getElementById("browse");
+  let cur = target.value || "";
+  let picked = cur;
+  const exts = kind === "dir" ? "" : ".sqlite3,.db,.accdb,.mdb,.xlsx,.xlsm,.txt,.csv";
+  async function show(path) {
+    try {
+      const r = await api("/api/fs/list", { params: { path, ext: exts } });
+      cur = r.path; picked = r.path;
+      document.getElementById("browsePath").textContent = r.path || "(ドライブ)";
+      const items = [];
+      if (r.path) items.push(el("li", {}, el("button", { type: "button", class: "btn ghost", onclick: () => show(r.parent) }, "↑ 上へ")));
+      r.dirs.forEach((d) => items.push(el("li", {}, el("button", { type: "button", class: "btn ghost", onclick: () => show(r.path ? (r.path.replace(/[\\/]$/, "") + (r.path.includes("/") && !r.path.includes("\\") ? "/" : "\\") + d) : d) }, `📁 ${d}`))));
+      r.files.forEach((f) => items.push(el("li", {}, el("button", { type: "button", class: "btn ghost", onclick: () => { picked = r.path.replace(/[\\/]$/, "") + (r.path.includes("/") && !r.path.includes("\\") ? "/" : "\\") + f; document.getElementById("browsePath").textContent = picked; } }, `📄 ${f}`))));
+      document.getElementById("browseList").replaceChildren(...items);
+    } catch (e) { toastError(e); if (path) show(""); }
+  }
+  dlg.onclose = () => { if (dlg.returnValue === "ok" && picked) target.value = picked; };
+  dlg.showModal();
+  show(cur);
+}
+
+document.getElementById("btnSave").addEventListener("click", (e) => busy(e.currentTarget, save));
+load().catch(toastError);

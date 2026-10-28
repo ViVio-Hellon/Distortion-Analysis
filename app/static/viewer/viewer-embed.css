@@ -1,0 +1,5 @@
+/* 組み込み用: ファイル選択・サンプル・ダウンロード系・仮の品質点数を出さない */
+#welcome-overlay, #drop-overlay, #drop-area, #sample-data-btn, #sample-modal,
+#export-btn, #export-modal, #take-screenshot-btn { display: none !important; }
+body { max-width: none !important; max-height: none !important; }
+.embed-note { font-size: 12px; opacity: .8; margin-top: 6px; }

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+  <section class="panel" style="flex:1 1 640px" id="gotPanel"><p class="muted">ロット・板を選んでください(ITAATSU.csv がある板)。</p></section>
+  <section class="panel" style="flex:0 1 360px">
+    <h2>現在の GOT 設定値</h2>
+    <table class="t" id="gotValues"><tbody></tbody></table>
+    <p class="small muted">板厚補正値シート C3:C9 にあたります。反映すると変更履歴に1行追加されます。</p>
+  </section>
+</div>
+<section class="panel" style="margin-top:12px">
+  <div class="row" style="align-items:center">
+    <h2 style="margin:0">変更履歴</h2>
+    <label class="small"><input type="checkbox" id="histAll"> 重複を整理しない(全件)</label>
+    <span class="small muted">既定は VBA の「重複削除」と同じ見せ方(ロットごとに最新1件)。データは消していません。</span>
+  </div>
+  <div class="scroll" style="max-height:50vh;margin-top:8px"><table class="t" id="hist"><thead></thead><tbody></tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/got.js') }}?v={{ version }}"></script>{% endblock %}

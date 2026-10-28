@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel" style="margin-bottom:12px">
+  <div class="row" style="align-items:center">
+    <button type="button" class="btn" id="btnLoad">校正値Load</button>
+    <button type="button" class="btn primary" id="btnSave">校正値Save</button>
+    <button type="button" class="btn" id="btnJudge">判定Only</button>
+    <button type="button" class="btn danger" id="btnClear">全クリア</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="btnPrint">印刷用ページ</button>
+    <button type="button" class="btn" id="btnExcel">Excelで保存</button>
+  </div>
+  <p class="small muted" id="loaded" style="margin:6px 0 0"></p>
+</div>
+<div class="panel"><div class="scroll" id="sheet"></div>
+  <p class="small muted">白い欄は直接書き換えられます(Excel と同じく、数字は数値として入ります)。判定の欄は「判定Only」「校正値Save」で書き直されます。</p>
+</div>
+<details class="panel" style="margin-top:12px"><summary>旧ブックから取り込む</summary>
+  <p class="small">厚板校正・データ.xlsm(または同じシートを持つ xlsx)から、校正記録・GOT設定値・変更履歴を取り込みます。今の校正記録は置き換わります。</p>
+  <div class="row"><input type="text" id="importPath" style="flex:1" placeholder="例 C:\Users\NLM\Desktop\厚板校正・データ.xlsm"><button type="button" class="btn warn" id="btnImport">取り込む</button></div>
+</details>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/calibration.js') }}?v={{ version }}"></script>{% endblock %}

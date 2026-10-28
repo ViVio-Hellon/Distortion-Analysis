@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+  <section class="panel" style="flex:0 1 520px">
+    <h2>ロット選択 <span class="muted small">(DIRINFO2.csv・日付の新しい順。P001 がある通常材のみ)</span></h2>
+    <div class="row" style="align-items:center;margin-bottom:8px">
+      <label><input type="checkbox" id="testMode"> テスト材</label>
+      <input type="text" id="filter" placeholder="ロットNo・日付で絞り込み" style="flex:1">
+      <button type="button" class="btn" id="reloadLots">読み直す</button>
+    </div>
+    <div class="scroll" style="max-height:70vh"><table class="t" id="lotTable"><thead><tr><th>フォルダ</th><th>日付</th><th>ロット</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section class="col grow" style="flex:1 1 520px">
+    <div class="panel" id="lotPanel"><p class="muted">左の一覧からロットを選んでください。</p></div>
+    <div class="panel" id="platePanel" hidden></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/lots.js') }}?v={{ version }}"></script>{% endblock %}

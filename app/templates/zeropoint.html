@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel" style="margin-bottom:12px">
+  <div class="row" style="align-items:end">
+    <label class="field">ファイル<select id="file"></select></label>
+    <label class="field">閾値(この値以下を抽出)<input type="text" id="threshold" class="num" value="0"></label>
+    <button type="button" class="btn primary" id="btnRun">定盤ゼロ点データ出力</button>
+  </div>
+</div>
+<div class="row" id="out"></div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/zeropoint.js') }}?v={{ version }}"></script>{% endblock %}

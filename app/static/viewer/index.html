@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>板歪可視化アプリ v3.0</title>
+    <!-- 外部ライブラリ -->
+    <link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
+    <script src="../vendor/three/three.min.js"></script>
+    
+    <script src="../vendor/three/OrbitControls.js"></script>
+    <script src="../vendor/chartjs/chart.min.js"></script>
+    
+    <!-- アプリケーションスタイル -->
+    <link rel="stylesheet" href="css/themes.css">
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/components.css">
+    <link rel="stylesheet" href="css/responsive.css">
+    <link rel="stylesheet" href="viewer-embed.css">
+</head>
+<body>
+    <!-- ウェルカム画面：初回訪問時に表示 -->
+    <div class="welcome-overlay" id="welcome-overlay">
+        <div class="welcome-content">
+            <div class="welcome-header">
+                <div class="welcome-title">
+                    <i class="fas fa-cubes"></i>
+                    <span>板歪可視化アプリ v3.0</span>
+                </div>
+                <button class="btn btn-outline btn-sm" id="welcome-close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="welcome-body">
+                <p>このアプリケーションは、板金の歪みデータを可視化・分析するための高性能ツールです。</p>
+                
+                <div class="welcome-features">
+                    <div class="welcome-feature">
+                        <i class="fas fa-cube"></i>
+                        <div class="welcome-feature-title">リアルタイム3D表示</div>
+                        <div class="welcome-feature-desc">CSVファイルを読み込むと即座に3Dモデルとして表示します</div>
+                    </div>
+                    <div class="welcome-feature">
+                        <i class="fas fa-chart-line"></i>
+                        <div class="welcome-feature-title">詳細データ分析</div>
+                        <div class="welcome-feature-desc">統計データや傾向分析をグラフで視覚化します</div>
+                    </div>
+                    <div class="welcome-feature">
+                        <i class="fas fa-sliders-h"></i>
+                        <div class="welcome-feature-title">高度な設定</div>
+                        <div class="welcome-feature-desc">表示方法や分析パラメータをカスタマイズできます</div>
+                    </div>
+                    <div class="welcome-feature">
+                        <i class="fas fa-file-export"></i>
+                        <div class="welcome-feature-title">データエクスポート</div>
+                        <div class="welcome-feature-desc">分析結果をさまざまな形式で出力できます</div>
+                    </div>
+                </div>
+                
+                <div class="welcome-actions">
+                    <div class="welcome-drop-area" id="welcome-drop-area">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <div class="welcome-drop-text">CSVファイルをドラッグ＆ドロップしてください</div>
+                        <div class="welcome-drop-text">または、クリックしてファイルを選択</div>
+                        <input type="file" id="welcome-file-input" style="display: none;" accept=".csv">
+                    </div>
+                    
+                    <div class="welcome-or">または</div>
+                    
+                    <button class="btn btn-info btn-block" id="welcome-sample-btn">
+                        <i class="fas fa-vial"></i> サンプルデータを使用する
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ドラッグ＆ドロップ全体オーバーレイ -->
+    <div class="drop-overlay" id="drop-overlay">
+        <div class="drop-overlay-content">
+            <i class="fas fa-cloud-upload-alt"></i>
+            <div class="drop-overlay-title">CSVファイルをここにドロップしてください</div>
+        </div>
+    </div>
+    
+    <div class="app-container" data-theme="blue">
+        <header>
+            <div class="header-title">
+                <i class="fas fa-cubes logo"></i>
+                <h1>板歪み可視化アプリケーション v3.0</h1>
+            </div>
+            <div class="header-info">
+                <div class="info-item" id="plate-dimensions">
+                    <i class="fas fa-ruler-combined"></i>
+                    <span>板サイズ: -- × -- mm</span>
+                </div>
+                <div class="info-item" id="file-status">
+                    <i class="fas fa-file-csv"></i>
+                    <span>ファイル未読み込み</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-sm btn-outline" id="theme-toggle">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <button class="btn btn-sm" id="help-btn">
+                    <i class="fas fa-question-circle"></i>
+                </button>
+            </div>
+        </header>
+        
+        <button class="sidebar-toggle" id="sidebar-toggle">
+            <i class="fas fa-bars"></i>
+        </button>
+        
+        <aside class="sidebar">
+            <div class="panel-group">
+                <div class="panel">
+                    <div class="panel-header">
+                        <i class="fas fa-file-import"></i> データ管理
+                        <i class="fas fa-chevron-down toggle"></i>
+                    </div>
+                    <div class="panel-body">
+                        <!-- CSVファイルのドロップエリア -->
+                        <div class="form-group">
+                            <div class="drop-area" id="drop-area">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                                <p>CSVファイルをドロップまたはクリック</p>
+                                <input type="file" id="file-input" style="display: none;" accept=".csv">
+                            </div>
+                            <div class="file-info" id="file-info"></div>
+                        </div>
+                        
+                        <!-- サンプルデータボタン - クリックで直接ロード -->
+                        <button class="btn btn-info btn-block" id="sample-data-btn">
+                            <i class="fas fa-vial"></i> サンプルデータを読み込む
+                        </button>
+                        
+                        <!-- アラート表示エリア -->
+                        <div class="alert" id="alert-box" style="display: none;">
+                            <i class="fas fa-info-circle"></i> 
+                            <span id="alert-message"></span>
+                        </div>
+                        
+                        <!-- エクスポートボタン -->
+                        <div class="form-group" style="margin-top: var(--spacing-md);">
+                            <div class="btn-group btn-group-block">
+                                <button class="btn btn-warning" id="export-btn">
+                                    <i class="fas fa-file-export"></i> エクスポート
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="panel">
+                    <div class="panel-header">
+                        <i class="fas fa-sliders-h"></i> 表示設定
+                        <i class="fas fa-chevron-down toggle"></i>
+                    </div>
+                    <div class="panel-body">
+                        <!-- 即時反映されるスライダー設定 -->
+                        <div class="form-group">
+                            <label class="control-label">
+                                <span>Z軸強調倍率</span>
+                                <span class="control-value" id="z-scale-value">100×</span>
+                                <span class="info-tooltip">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span class="tooltip-content">Z軸方向（高さ）の表示倍率を調整します。大きい値ほど歪みが強調されます。</span>
+                                </span>
+                            </label>
+                            <input type="range" id="z-scale" min="1" max="500" value="100" step="1" class="form-control">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label class="control-label">
+                                <span>板厚 (mm)</span>
+                                <span class="control-value" id="plate-thickness-value">0.1</span>
+                                <span class="info-tooltip">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span class="tooltip-content">3D表示における板の厚みを設定します。表示用のパラメータで実際の解析には影響しません。</span>
+                                </span>
+                            </label>
+                            <input type="range" id="plate-thickness" min="0.01" max="10" step="0.01" value="0.1" class="form-control">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>カラースキーム
+                                <span class="info-tooltip">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span class="tooltip-content">高さを表現する色のパターンを選択します。</span>
+                                </span>
+                            </label>
+                            <select id="color-scheme" class="form-control">
+                                <option value="blue-red">青 → 赤</option>
+                                <option value="green-red">緑 → 赤</option>
+                                <option value="rainbow">レインボー</option>
+                                <option value="grayscale">グレースケール</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>ヒートマップ表示
+                                <span class="info-tooltip">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span class="tooltip-content">高さデータの表示方法を選択します。</span>
+                                </span>
+                            </label>
+                            <select id="heatmap-mode" class="form-control">
+                                <option value="color">カラーのみ</option>
+                                <option value="both">カラー＋数値</option>
+                                <option value="numeric">数値のみ</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>モデル品質
+                                <span class="info-tooltip">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span class="tooltip-content">3Dモデルの品質と処理速度のバランスを設定します。低品質は高速、高品質は詳細な表示になります。</span>
+                                </span>
+                            </label>
+                            <select id="model-quality" class="form-control">
+                                <option value="high">高品質 (高負荷)</option>
+                                <option value="medium" selected>中品質 (推奨)</option>
+                                <option value="low">低品質 (低負荷)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>テーマカラー</label>
+                            <div>
+                                <span class="theme-option theme-blue active" data-theme="blue"></span>
+                                <span class="theme-option theme-green" data-theme="green"></span>
+                                <span class="theme-option theme-purple" data-theme="purple"></span>
+                                <span class="theme-option theme-dark" data-theme="dark"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="panel">
+                    <div class="panel-header">
+                        <i class="fas fa-chart-bar"></i> データ分析
+                        <i class="fas fa-chevron-down toggle"></i>
+                    </div>
+                    <div class="panel-body">
+                        <!-- データ統計情報 -->
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-label">データ点数</div>
+                                <div class="stat-value" id="point-count">-</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">板サイズ (mm)</div>
+                                <div class="stat-value" id="plate-size">-</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Z最小値 (μm)</div>
+                                <div class="stat-value" id="min-z">-</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Z最大値 (μm)</div>
+                                <div class="stat-value" id="max-z">-</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Z平均値 (μm)</div>
+                                <div class="stat-value" id="avg-z">-</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Z偏差 (μm)</div>
+                                <div class="stat-value" id="z-range">-</div>
+                            </div>
+                        </div>
+                        
+                        <!-- 詳細分析ボタン -->
+                        <div class="form-group" style="margin-top: var(--spacing-md);">
+                            <button class="btn btn-info btn-block" id="analyze-btn">
+                                <i class="fas fa-chart-line"></i> 詳細分析
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="panel">
+                    <div class="panel-header">
+                        <i class="fas fa-bookmark"></i> プリセット
+                        <i class="fas fa-chevron-down toggle"></i>
+                    </div>
+                    <div class="panel-body collapsed">
+                        <div class="form-group">
+                            <label>保存済みプリセット</label>
+                            <select id="presets-list" class="form-control">
+                                <option value="">選択してください</option>
+                                <option value="standard">標準設定</option>
+                                <option value="presentation">プレゼンテーション用</option>
+                                <option value="analysis">分析優先</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>新規プリセット名</label>
+                            <input type="text" id="preset-name" class="form-control" placeholder="プリセット名を入力">
+                        </div>
+                        
+                        <div class="btn-group btn-group-block">
+                            <button class="btn btn-success" id="save-preset-btn">
+                                <i class="fas fa-save"></i> 保存
+                            </button>
+                            <button class="btn btn-danger" id="delete-preset-btn">
+                                <i class="fas fa-trash"></i> 削除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        
+        <main class="main-content">
+            <div class="view-tabs">
+                <div class="view-tab active" data-tab="three">
+                    <i class="fas fa-cube"></i> 3D表示
+                </div>
+                <div class="view-tab" data-tab="heatmap">
+                    <i class="fas fa-th"></i> ヒートマップ
+                </div>
+                <div class="view-tab" data-tab="analysis">
+                    <i class="fas fa-chart-line"></i> 詳細分析
+                </div>
+            </div>
+            
+            <div class="view-content">
+                <!-- 3D表示タブ -->
+                <div class="view-panel active" id="three-panel">
+                    <div id="three-container"></div>
+                    <div class="controls-overlay">
+                        <div class="controls-group">
+                            <button class="btn btn-sm btn-success" id="zoom-in-btn" title="ズームイン">
+                                <i class="fas fa-search-plus"></i>
+                            </button>
+                            <button class="btn btn-sm btn-warning" id="zoom-out-btn" title="ズームアウト">
+                                <i class="fas fa-search-minus"></i>
+                            </button>
+                            <button class="btn btn-sm" id="reset-view-btn" title="ビューをリセット">
+                                <i class="fas fa-sync"></i>
+                            </button>
+                        </div>
+                        <div class="controls-group">
+                            <button class="btn btn-sm" id="toggle-grid-btn" title="グリッド表示切替">
+                                <i class="fas fa-border-all"></i>
+                            </button>
+                            <button class="btn btn-sm" id="toggle-axes-btn" title="軸表示切替">
+                                <i class="fas fa-arrows-alt"></i>
+                            </button>
+                            <button class="btn btn-sm" id="toggle-wireframe-btn" title="ワイヤーフレーム切替">
+                                <i class="fas fa-vector-square"></i>
+                            </button>
+                        </div>
+                        <div class="controls-group">
+                            <button class="btn btn-sm" id="take-screenshot-btn" title="スクリーンショット">
+                                <i class="fas fa-camera"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="color-legend">
+                        <div class="legend-title">高さ (μm)</div>
+                        <div class="legend-gradient"></div>
+                        <div class="legend-labels">
+                            <span id="legend-min">-</span>
+                            <span id="legend-max">-</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ヒートマップタブ -->
+                <div class="view-panel" id="heatmap-panel">
+                    <div id="heatmap-container">
+                        <div class="heatmap-wrapper" id="heatmap-wrapper"></div>
+                    </div>
+                    <div class="color-legend">
+                        <div class="legend-title">高さ (μm)</div>
+                        <div class="legend-gradient"></div>
+                        <div class="legend-labels">
+                            <span id="heatmap-legend-min">-</span>
+                            <span id="heatmap-legend-max">-</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 詳細分析タブ -->
+                <div class="view-panel" id="analysis-panel">
+                    <div id="analysis-container">
+                        <div class="analysis-content">
+                            <div class="analysis-section">
+                                <h3 class="analysis-title">高さ分布分析</h3>
+                                <div class="chart-container">
+                                    <canvas id="height-distribution-chart"></canvas>
+                                </div>
+                            </div>
+                            
+                            <div class="analysis-section">
+                                <h3 class="analysis-title">X軸・Y軸断面プロファイル</h3>
+                                <div class="analysis-grid">
+                                    <div class="chart-container">
+                                        <canvas id="x-profile-chart"></canvas>
+                                    </div>
+                                    <div class="chart-container">
+                                        <canvas id="y-profile-chart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="analysis-section">
+                                <h3 class="analysis-title">歪み傾向分析</h3>
+                                <div class="chart-container">
+                                    <canvas id="warp-trend-chart"></canvas>
+                                </div>
+                            </div>
+                            
+                            <div class="analysis-section">
+                                <h3 class="analysis-title">統計サマリー</h3>
+                                <div class="stats-grid">
+                                    <div class="stat-item">
+                                        <div class="stat-label">歪み係数</div>
+                                        <div class="stat-value" id="warp-coefficient">-</div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <div class="stat-label">平坦度評価</div>
+                                        <div class="stat-value" id="flatness-score">-</div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <div class="stat-label">Z値標準偏差 (μm)</div>
+                                        <div class="stat-value" id="z-std-dev">-</div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <div class="stat-label">品質評価</div>
+                                        <div class="stat-value" id="quality-score">-</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="spinner" id="loading-spinner"></div>
+            <div class="tooltip" id="tooltip"></div>
+        </main>
+    </div>
+    
+    <!-- ヘルプモーダル -->
+    <div class="modal-backdrop" id="help-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title"><i class="fas fa-question-circle"></i> ヘルプ</div>
+                <div class="modal-close" id="help-close">×</div>
+            </div>
+            <div class="modal-body">
+                <h3>板歪み可視化アプリケーションの使い方</h3>
+                <p>このアプリケーションは、板金の歪みデータを可視化し分析するためのツールです。</p>
+                
+                <h4>基本操作</h4>
+                <ul>
+                    <li><strong>データ読込</strong>: CSVファイルをドラッグ＆ドロップするか、サンプルデータを使用します。データは自動的に処理されます。</li>
+                    <li><strong>表示設定</strong>: Z軸の強調度や板厚、カラースキームなどをリアルタイムで調整できます。</li>
+                    <li><strong>3D表示</strong>: マウスドラッグで回転、ホイールでズーム、Shiftキー+ドラッグで移動できます。</li>
+                    <li><strong>ヒートマップ</strong>: 板の歪みを2D表示で確認できます。</li>
+                    <li><strong>詳細分析</strong>: データの統計分析や傾向を確認できます。</li>
+                </ul>
+                
+                <h4>ファイル形式</h4>
+                <p>CSV形式で、以下のフォーマットに対応しています：</p>
+                <pre>HIZUMI
+Nx,Ny
+ID,X,Y,Z
+...</pre>
+                <p>Nx,Nyは測定点の数、ID,X,Y,Zは各測定点の座標値です。</p>
+                
+                <h4>キーボードショートカット</h4>
+                <ul>
+                    <li><strong>Space</strong>: 3Dビューをリセット</li>
+                    <li><strong>G</strong>: グリッド表示切替</li>
+                    <li><strong>A</strong>: 軸表示切替</li>
+                    <li><strong>W</strong>: ワイヤーフレーム切替</li>
+                </ul>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" id="help-close-btn">閉じる</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- エクスポートモーダル -->
+    <div class="modal-backdrop" id="export-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title"><i class="fas fa-file-export"></i> データエクスポート</div>
+                <div class="modal-close" id="export-close">×</div>
+            </div>
+            <div class="modal-body">
+                <div class="export-options">
+                    <div class="export-option" data-type="csv">
+                        <i class="fas fa-file-csv"></i>
+                        <div class="export-option-title">CSV</div>
+                        <div class="export-option-desc">元のデータ形式</div>
+                    </div>
+                    <div class="export-option" data-type="excel">
+                        <i class="fas fa-file-excel"></i>
+                        <div class="export-option-title">Excel</div>
+                        <div class="export-option-desc">スプレッドシート形式</div>
+                    </div>
+                    <div class="export-option" data-type="json">
+                        <i class="fas fa-file-code"></i>
+                        <div class="export-option-title">JSON</div>
+                        <div class="export-option-desc">プログラム連携用</div>
+                    </div>
+                    <div class="export-option" data-type="image">
+                        <i class="fas fa-file-image"></i>
+                        <div class="export-option-title">画像</div>
+                        <div class="export-option-desc">現在の3D表示</div>
+                    </div>
+                    <div class="export-option" data-type="report">
+                        <i class="fas fa-file-pdf"></i>
+                        <div class="export-option-title">レポート</div>
+                        <div class="export-option-desc">分析結果を含む</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="export-cancel">キャンセル</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 詳細分析モーダル -->
+    <div class="modal-backdrop" id="analysis-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title"><i class="fas fa-chart-line"></i> 詳細分析</div>
+                <div class="modal-close" id="analysis-close">×</div>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>分析タイプ</label>
+                    <select id="analysis-type" class="form-control">
+                        <option value="distribution">高さ分布分析</option>
+                        <option value="profile">断面プロファイル</option>
+                        <option value="trend">歪み傾向分析</option>
+                        <option value="quality">品質評価</option>
+                    </select>
+                </div>
+                
+                <div id="analysis-options-container">
+                    <!-- 分析タイプによって動的に表示される設定 -->
+                </div>
+                
+                <div class="chart-container">
+                    <canvas id="analysis-chart"></canvas>
+                </div>
+                
+                <div class="analysis-result" id="analysis-result">
+                    <!-- 分析結果が表示される -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" id="run-analysis-btn">分析実行</button>
+                <button class="btn" id="analysis-close-btn">閉じる</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- サンプルデータモーダル -->
+    <div class="modal-backdrop" id="sample-data-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title"><i class="fas fa-vial"></i> サンプルデータ選択</div>
+                <div class="modal-close" id="sample-data-close">×</div>
+            </div>
+            <div class="modal-body">
+                <p>使用するサンプルデータを選択してください：</p>
+                
+                <div class="sample-data-grid">
+                    <div class="sample-data-item" data-sample="simple">
+                        <div class="sample-data-icon">
+                            <i class="fas fa-th"></i>
+                        </div>
+                        <div class="sample-data-title">シンプルデータ</div>
+                        <div class="sample-data-desc">25点の基本的な歪みデータ</div>
+                    </div>
+                    
+                    <div class="sample-data-item" data-sample="detailed">
+                        <div class="sample-data-icon">
+                            <i class="fas fa-th-large"></i>
+                        </div>
+                        <div class="sample-data-title">詳細データ</div>
+                        <div class="sample-data-desc">100点の詳細な歪みデータ</div>
+                    </div>
+                    
+                    <div class="sample-data-item" data-sample="wave">
+                        <div class="sample-data-icon">
+                            <i class="fas fa-water"></i>
+                        </div>
+                        <div class="sample-data-title">波型データ</div>
+                        <div class="sample-data-desc">波状の歪みパターン</div>
+                    </div>
+                    
+                    <div class="sample-data-item" data-sample="bowl">
+                        <div class="sample-data-icon">
+                            <i class="fas fa-circle"></i>
+                        </div>
+                        <div class="sample-data-title">ボウル型データ</div>
+                        <div class="sample-data-desc">中央が凹んだ歪みパターン</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="sample-data-cancel">キャンセル</button>
+                <button class="btn btn-primary" id="sample-data-load" disabled>読み込む</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- サンプルデータとアプリケーションスクリプト -->
+    
+    <script src="js/utils.js"></script>
+    <script src="js/data-manager.js"></script>
+    <script src="js/three-visualizer.js"></script>
+    <script src="js/chart-manager.js"></script>
+    <script src="js/analysis-engine.js"></script>
+    <script src="js/export-manager.js"></script>
+    <script src="js/ui-controller.js"></script>
+    <script src="js/app.js"></script>
+    <script src="viewer-embed.js"></script>
+</body>
+</html>

@@ -1,0 +1,199 @@
+"""画面と API(Flask のテストクライアント)。NAS は tests/fixtures/nas を使う。"""
+import datetime as dt
+import os
+import shutil
+import tempfile
+import unittest
+
+from inspection_tool import settings
+
+from . import NAS, VBA_XLSM
+
+TOKEN = "test-token"
+LOT = {"folder": "117", "lot": "H573N50 N68544B 00000000", "plate": "P001", "test": "0"}
+TEST_LOT = {"folder": "200", "lot": "2561201", "plate": "P001", "test": "1"}
+
+
+def make_client():
+    from app import create_app
+    app = create_app(TOKEN)
+    app.config["ALLOW_SHUTDOWN"] = False
+    return app.test_client()
+
+
+class WebBase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out = tempfile.mkdtemp()
+        cls.kousei = tempfile.mkdtemp()
+        settings.save({"nas_data_dir": NAS, "hizumi_hosei_dir": os.path.join(NAS, "Hizumi"),
+                       "kousei_dir": cls.kousei, "calib_output_dirs": [os.path.join(cls.out, "校正履歴")],
+                       "excel_output_dir": os.path.join(cls.out, "AIM出力")})
+        cls.c = make_client()
+
+    def _text(self, path):
+        r = self.c.get(path, headers={"Host": "127.0.0.1"})
+        try:
+            return r.get_data(as_text=True)
+        finally:
+            r.close()
+
+    def _status(self, path):
+        r = self.c.get(path, headers={"Host": "127.0.0.1"})
+        r.close()
+        return r.status_code
+
+    def get(self, path, **params):
+        return self.c.get(path, query_string=params, headers={"X-Tool-Token": TOKEN, "Host": "127.0.0.1"})
+
+    def post(self, path, body=None):
+        return self.c.post(path, json=body or {}, headers={"X-Tool-Token": TOKEN, "Host": "127.0.0.1"})
+
+
+class 安全(WebBase):
+    def test_トークンなしは断る(self):
+        r = self.c.get("/api/lots", headers={"Host": "127.0.0.1"})
+        self.assertEqual(r.status_code, 401)
+
+    def test_他のホスト名は断る(self):
+        r = self.c.get("/lots", headers={"Host": "example.com"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_health_はトークン不要(self):
+        r = self.c.get("/api/health", headers={"Host": "127.0.0.1"})
+        self.assertEqual(r.status_code, 200)
+
+
+class 画面(WebBase):
+    def test_各画面が開く(self):
+        for path in ("/lots", "/analysis", "/got", "/calibration", "/zeropoint", "/settings", "/report", "/daily", "/hiki"):
+            r = self.c.get(path, headers={"Host": "127.0.0.1"})
+            self.assertEqual(r.status_code, 200, path)
+            self.assertIn(TOKEN, r.get_data(as_text=True))
+
+    def test_ビューアは同梱ファイルだけを読む(self):
+        r = self.c.get("/viewer/embed?folder=117", headers={"Host": "127.0.0.1"})
+        self.assertEqual(r.status_code, 302)
+        html = self._text("/static/viewer/index.html")
+        self.assertNotIn("cdnjs", html)
+        self.assertNotIn("jsdelivr", html)
+        for p in ("vendor/three/three.min.js", "vendor/three/OrbitControls.js", "vendor/chartjs/chart.min.js",
+                  "vendor/fontawesome/css/all.min.css", "viewer/viewer-embed.js"):
+            self.assertEqual(self._status("/static/" + p), 200, p)
+
+
+class ロットと解析(WebBase):
+    def test_ロット一覧と詳細(self):
+        lots = self.get("/api/lots", test=0).get_json()["lots"]
+        self.assertEqual(lots[0]["folder"], "117")
+        d = self.get("/api/lot", **LOT).get_json()
+        self.assertEqual(d["info"]["thickness"], "10.000")
+        self.assertEqual(d["plates"], ["P001"])
+
+    def test_対象板データ抽出(self):
+        r = self.post("/api/analysis/main", dict(LOT, anomaly=True)).get_json()
+        self.assertEqual(r["hizumi"]["stats"]["haba"], "213")
+        self.assertEqual(r["itaatsu"]["average"], "9.977")
+        info = self.get("/api/calib").get_json()["loaded"]["data"]
+        self.assertEqual(info["cells"]["A1"], "HABA")
+        self.assertEqual(info["cells"]["B9"], 1529.1)
+
+    def test_板厚強制読込でDATAは空になる(self):
+        self.post("/api/analysis/itaatsu", LOT)
+        info = self.get("/api/calib").get_json()["loaded"]["data"]
+        self.assertEqual(info["cells"], {})
+
+    def test_ロット文字列が違えば選び直し(self):
+        r = self.post("/api/analysis/main", dict(LOT, lot="H000A50 X"))
+        self.assertEqual(r.status_code, 409)
+
+    def test_印刷ページとExcel保存(self):
+        r = self.get("/report/hizumi", t=TOKEN, kind="main", anomaly="1", **LOT)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("定盤歪グラフ", r.get_data(as_text=True))
+        x = self.post("/api/excel/hizumi", dict(LOT, kind="main")).get_json()
+        self.assertTrue(os.path.isfile(x["path"]))
+
+    def test_ビューア用の生データ(self):
+        r = self.get("/api/jyouban/raw", **LOT)
+        self.assertTrue(r.get_data(as_text=True).startswith("HABA"))
+
+
+class GOT(WebBase):
+    def test_計算から反映まで(self):
+        st = self.get("/api/got", **LOT).get_json()
+        self.assertEqual(st["auto_class"], "5x10")
+        calc = self.post("/api/got/calc", dict(LOT, cls="5x10", micro=["9.966", "10.020", "9.970"])).get_json()
+        p = calc["panel"]
+        r = self.post("/api/got/apply", dict(LOT, mode="calc", confirm="no", cls="5x10", signature=st["signature"]))
+        self.assertEqual(r.status_code, 422)
+        r = self.post("/api/got/apply", dict(LOT, mode="calc", confirm="YES", cls="5x10", signature=st["signature"],
+                                             new_north=p["new_north"], new_center=p["new_center"], new_south=p["new_south"]))
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.get_json()["panel"]["current_center"], p["new_center"])
+        # 同じ署名でもう一度 → 他で変わった扱い
+        r2 = self.post("/api/got/apply", dict(LOT, mode="center", value="9.9", confirm="YES", cls="5x10", signature=st["signature"]))
+        self.assertEqual(r2.status_code, 409)
+        hist = self.get("/api/got/history").get_json()["rows"]
+        self.assertEqual(hist[0]["plate"], "P001")
+
+
+class 校正記録(WebBase):
+    def test_Load_Save_判定(self):
+        today = dt.date.today()
+        kfolder = os.path.join(self.kousei, today.strftime("%Y%m%d") + "_120000")
+        os.makedirs(kfolder, exist_ok=True)
+        name = os.path.basename(kfolder)
+        with open(os.path.join(kfolder, f"{name}_KOUSEI.csv"), "w", encoding="cp932") as f:
+            f.write("HIZUMI\r\n40.022,10.137\r\n0.022,10.053,15.07\r\n-0.007,10.021,15.013\r\n")
+        st = self.get("/api/calib").get_json()
+        self.post("/api/calib/clear", {"version": st["version"]})
+        # 通常材では Load できない
+        r = self.post("/api/calib/load", LOT)
+        self.assertEqual(r.status_code, 422)
+        r = self.post("/api/calib/load", TEST_LOT)
+        self.assertEqual(r.status_code, 200, r.get_json())
+        st = r.get_json()
+        r = self.post("/api/calib/save", {"version": st["version"]}).get_json()
+        self.assertEqual(r["row"], 9)
+        v = r["sheet"]["values"]
+        self.assertEqual(v["C9"], 1528.5)          # 標準板の HABA 1行目(巾1)
+        self.assertEqual(v["O9"], 10.021)          # 北10 = KouseiData B4
+        self.assertTrue(all(f["ok"] for f in r["files"]))
+        self.assertTrue(os.path.isfile(r["files"][0]["path"]))
+        # 古い版での書き込みは断る
+        old = self.post("/api/calib/judge", {"version": st["version"]})
+        self.assertEqual(old.status_code, 409)
+
+    def test_当日の校正フォルダがなければ中止(self):
+        shutil.rmtree(self.kousei)
+        os.makedirs(self.kousei)
+        r = self.post("/api/calib/load", TEST_LOT)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("操作盤で校正", r.get_json()["error"]["message"])
+
+    @unittest.skipUnless(os.path.isfile(VBA_XLSM), "旧ブックなし")
+    def test_旧ブック取り込み(self):
+        r = self.post("/api/import/workbook", {"path": VBA_XLSM}).get_json()
+        self.assertEqual(r["history"], 1690)
+        v = self.get("/api/calib").get_json()["sheet"]["values"]
+        self.assertEqual(v["C10"], 1529.3)
+
+
+class ゼロ点と設定(WebBase):
+    def test_ゼロ点(self):
+        r = self.get("/api/zeropoint").get_json()
+        self.assertIn("DebugHizumiHosei1A.csv", r["files"])
+        z = self.get("/api/zeropoint", file="DebugHizumiHosei1A.csv", threshold="-30").get_json()["result"]
+        self.assertIn("median", z["stats"])
+
+    def test_設定の保存と既定値(self):
+        fields = {f["key"]: f for f in self.get("/api/settings").get_json()["fields"]}
+        self.assertEqual(fields["high_precision_codes"]["default"], ["H162", "H191", "H241", "H242"])
+        r = self.post("/api/settings", {"values": {"hiki_db_path": r"C:\引当\SIKAHIKI.sqlite3"}}).get_json()
+        got = {f["key"]: f["value"] for f in r["fields"]}
+        self.assertEqual(got["hiki_db_path"], r"C:\引当\SIKAHIKI.sqlite3")
+
+
+if __name__ == "__main__":
+    unittest.main()

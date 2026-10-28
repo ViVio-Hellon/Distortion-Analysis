@@ -1,0 +1,298 @@
+"""画面から呼ぶ API(返すのは画面に必要な値の全体)。"""
+from __future__ import annotations
+
+import datetime as dt
+import os
+
+from flask import Blueprint, Response, jsonify
+
+from inspection_tool import db, got_correction, settings, workspace
+from inspection_tool import vba_compat as vc
+
+from .. import ApiError
+from .common import arg, body, flag, lot_args, refusals
+
+bp = Blueprint("api", __name__)
+
+
+def _today() -> dt.date:
+    return dt.date.today()
+
+
+# ---------------------------------------------------------------------------
+# ロット・板
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/api/lots")
+@refusals
+def lots():
+    return jsonify({"lots": workspace.lots(flag("test"))})
+
+
+@bp.get("/api/lot")
+@refusals
+def lot():
+    folder, lot_, _plate, test = lot_args()
+    return jsonify(workspace.lot_detail(folder, lot_, test))
+
+
+@bp.get("/api/plate")
+@refusals
+def plate():
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.plate_detail(folder, lot_, plate_, test))
+
+
+@bp.get("/api/jyouban/raw")
+@refusals
+def jyouban_raw():
+    """板歪可視化ビューアへ渡す JYOUBAN.csv の中身(ダウンロードではなく画面内で使う)。"""
+    folder, lot_, plate_, test = lot_args()
+    text = workspace.jyouban_text(folder, lot_, plate_, test)
+    return Response(text, mimetype="text/plain; charset=utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 歪・板厚
+# ---------------------------------------------------------------------------
+
+
+@bp.post("/api/analysis/main")
+@refusals
+def analysis_main():
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.main_extract(folder, lot_, plate_, test, flag("anomaly", True)))
+
+
+@bp.post("/api/analysis/hizumi")
+@refusals
+def analysis_hizumi():
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.hizumi_only(folder, lot_, plate_, test, flag("anomaly", True)))
+
+
+@bp.post("/api/analysis/itaatsu")
+@refusals
+def analysis_itaatsu():
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.itaatsu_only(folder, lot_, plate_, test))
+
+
+@bp.post("/api/itaatsu/match")
+@refusals
+def itaatsu_match():
+    """板厚合わせ(ﾏｲｸﾛﾒｰﾀ入力 → 補正値と段ごとの平均)。"""
+    from inspection_tool import itaatsu
+    folder, lot_, plate_, test = lot_args()
+    res = workspace.itaatsu_for(folder, lot_, plate_, test)
+    micro = {}
+    for k, v in (body().get("micrometer") or {}).items():
+        if v in (None, ""):
+            micro[k] = None
+        else:
+            try:
+                micro[k] = vc.to_double(v)
+            except ValueError:
+                raise ApiError("ﾏｲｸﾛﾒｰﾀの値は数値で入力してください", 400, "bad_value")
+    return jsonify({"rows": itaatsu.thickness_match(res, micro)})
+
+
+# ---------------------------------------------------------------------------
+# GOT 補正値
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/api/got")
+@refusals
+def got_get():
+    folder, lot_, plate_, test = lot_args()
+    ctx = workspace.got_context(folder, lot_, plate_, test)
+    return jsonify(workspace.got_panel(ctx, arg("cls") or None))
+
+
+@bp.post("/api/got/calc")
+@refusals
+def got_calc():
+    folder, lot_, plate_, test = lot_args()
+    ctx = workspace.got_context(folder, lot_, plate_, test)
+    out = workspace.got_panel(ctx, body().get("cls"))
+    p = got_correction.Panel(**out["panel"])
+    micro = body().get("micro") or ["0", "0", "0"]
+    try:
+        got_correction.calculate(p, tuple(micro), reload=bool(body().get("reload")))
+    except got_correction.GotError as e:
+        raise ApiError(str(e), 400, "bad_value")
+    out["panel"] = p.to_dict()
+    return jsonify(out)
+
+
+@bp.post("/api/got/apply")
+@refusals
+def got_apply():
+    folder, lot_, plate_, test = lot_args()
+    b = body()
+    if not got_correction.is_yes(b.get("confirm")):
+        if b.get("confirm") in (None, "", " "):
+            raise ApiError("反映を取りやめました", 422, "cancelled")
+        raise ApiError("何やて？(反映する場合は「YES」を入力してください)", 422, "not_yes")
+    ctx = workspace.got_context(folder, lot_, plate_, test)
+    detail = workspace.lot_detail(folder, lot_, test)
+    info = detail["info"] or {}
+    lotctx = got_correction.LotContext(
+        material=info.get("material", ""), temper=info.get("temper", ""),
+        thickness_text=info.get("thickness", ""), width_text=info.get("width", ""),
+        length_text=info.get("length", ""), lot_label=ctx.entry.label, plate=plate_)
+    cls = b.get("cls") or got_correction.size_class(ctx.info["width"])
+
+    def _do(conn):
+        try:
+            return got_correction.apply(conn, mode=b.get("mode", ""), size_cls=cls,
+                                        signature=b.get("signature", ""),
+                                        new_north=b.get("new_north", ""), new_center=b.get("new_center", ""),
+                                        new_south=b.get("new_south", ""), value=b.get("value", ""), lot=lotctx)
+        except got_correction.GotConflict as e:
+            raise ApiError(str(e), 409, "conflict")
+        except got_correction.GotError as e:
+            raise ApiError(str(e), 400, "bad_value")
+    db.write(_do)
+    return jsonify(workspace.got_panel(ctx, cls))
+
+
+@bp.get("/api/got/values")
+def got_values():
+    with db.reading() as conn:
+        vals = got_correction.current_values(conn)
+        rows = conn.execute("SELECT key, updated_at, updated_by FROM got_values").fetchall()
+    meta = {r["key"]: {"updated_at": r["updated_at"], "updated_by": r["updated_by"]} for r in rows}
+    return jsonify({"values": [{"key": k, "label": got_correction.LABELS[k], "value": vc.format_fixed(vals[k], 3)
+                                if vals[k] is not None else "", **meta.get(k, {})} for k in got_correction.KEYS]})
+
+
+@bp.get("/api/got/history")
+def got_history():
+    with db.reading() as conn:
+        rows = got_correction.history(conn, dedupe=not flag("all"))
+    return jsonify({"rows": rows[::-1] if flag("newest_first", True) else rows,
+                    "labels": got_correction.HISTORY_LABELS})
+
+
+# ---------------------------------------------------------------------------
+# 校正記録
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/api/calib")
+@refusals
+def calib_get():
+    return jsonify(workspace.calib_state())
+
+
+@bp.post("/api/calib/load")
+@refusals
+def calib_load():
+    folder, lot_, plate_, test = lot_args()
+    out = workspace.calib_load(folder, lot_, plate_, test, _today())
+    return jsonify(out | workspace.calib_state())
+
+
+@bp.post("/api/calib/save")
+@refusals
+def calib_save():
+    out = workspace.calib_save(int(body().get("version", 0)), _today())
+    return jsonify(out | workspace.calib_state())
+
+
+@bp.post("/api/calib/judge")
+@refusals
+def calib_judge():
+    workspace.calib_judge(int(body().get("version", 0)))
+    return jsonify(workspace.calib_state())
+
+
+@bp.post("/api/calib/clear")
+@refusals
+def calib_clear():
+    workspace.calib_clear(int(body().get("version", 0)))
+    return jsonify(workspace.calib_state())
+
+
+@bp.post("/api/calib/edit")
+@refusals
+def calib_edit():
+    cells = body().get("cells") or {}
+    if not isinstance(cells, dict):
+        raise ApiError("入力が不正です", 400, "bad_value")
+    workspace.calib_edit(int(body().get("version", 0)), cells)
+    return jsonify(workspace.calib_state())
+
+
+# ---------------------------------------------------------------------------
+# 定盤ゼロ点
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/api/zeropoint")
+@refusals
+def zeropoint():
+    name = arg("file")
+    files = workspace.zero_point_files()
+    if not name:
+        return jsonify({"files": files, "threshold": vc.general_text(settings.get("zero_point_threshold"))})
+    return jsonify({"files": files, "result": workspace.zero_point_analyze(name, arg("threshold", "0"))})
+
+
+# ---------------------------------------------------------------------------
+# 設定・取り込み・フォルダ参照
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/api/settings")
+def settings_get():
+    return jsonify({"fields": settings.describe(), "data_dir": settings.config.data_dir()})
+
+
+@bp.post("/api/settings")
+def settings_save():
+    try:
+        settings.save(body().get("values") or {})
+    except settings.SettingsError as e:
+        raise ApiError(str(e), 400, "bad_value")
+    return jsonify({"fields": settings.describe(), "message": "設定を保存しました"})
+
+
+@bp.post("/api/import/workbook")
+@refusals
+def import_workbook():
+    path = str(body().get("path") or "").strip()
+    if not path:
+        raise ApiError("取り込むブックのパスを入力してください", 400, "bad_value")
+    return jsonify(workspace.import_workbook(path) | {"message": "取り込みました"})
+
+
+@bp.get("/api/fs/list")
+def fs_list():
+    """フォルダの参照(設定画面用)。フォルダ名と、指定した拡張子のファイル名だけを返す。"""
+    path = arg("path")
+    exts = tuple(e.lower() for e in arg("ext", "").split(",") if e)
+    if not path:
+        if os.name == "nt":
+            import string
+            roots = [f"{d}:\\" for d in string.ascii_uppercase if os.path.isdir(f"{d}:\\")]
+        else:
+            roots = ["/"]
+        return jsonify({"path": "", "parent": "", "dirs": roots, "files": []})
+    if not os.path.isdir(path):
+        raise ApiError(f"フォルダが見つかりません: {path}", 404, "not_found")
+    dirs, files = [], []
+    try:
+        for name in sorted(os.listdir(path))[:500]:
+            p = os.path.join(path, name)
+            if os.path.isdir(p):
+                dirs.append(name)
+            elif exts and name.lower().endswith(exts):
+                files.append(name)
+    except OSError as e:
+        raise ApiError(f"フォルダを開けません: {e}", 422, "os_error")
+    parent = os.path.dirname(path.rstrip("\\/")) if path.rstrip("\\/") != path[:3] else ""
+    return jsonify({"path": path, "parent": parent, "dirs": dirs, "files": files})

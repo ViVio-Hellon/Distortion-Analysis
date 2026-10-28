@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted small">この PC の設定です(<span id="dataDir"></span>\settings.json)。空欄に戻すと VBA と同じ既定値に戻ります。</p>
+<div id="groups" class="col"></div>
+<div class="row" style="margin-top:12px"><button type="button" class="btn primary" id="btnSave">保存</button></div>
+<dialog id="browse"><form method="dialog" style="min-width:520px">
+  <p class="small muted" id="browsePath"></p>
+  <div class="scroll" style="max-height:50vh"><ul id="browseList" style="list-style:none;padding:0;margin:0"></ul></div>
+  <menu><button value="cancel" class="btn ghost">やめる</button><button value="ok" class="btn primary" id="browseOk">このフォルダ/ファイルにする</button></menu>
+</form></dialog>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/settings.js') }}?v={{ version }}"></script>{% endblock %}
