@@ -10,30 +10,52 @@
 <body>
 <header class="ribbon">
   <div class="brand">{{ app_name }} <span class="ver">VER{{ version }}</span></div>
-  <div class="lotchip" id="lotChip" hidden></div>
+  <nav class="tools" aria-label="管理">
+    <span class="tools-lbl">管理</span>
+    {% for t in tools %}
+      <a href="{{ t.url }}" class="btn ghost{% if t.key == current %} on{% endif %}" title="{{ t.note }}"{% if t.key == current %} aria-current="page"{% endif %}>{{ t.label }}</a>
+    {% endfor %}
+  </nav>
   <div class="ribbon-actions">
     <span class="clock" id="clock" aria-label="現在時刻"></span>
     <button type="button" class="btn ghost" id="themeBtn" title="表示の明るさ">表示</button>
     <button type="button" class="btn ghost" id="quitBtn">終了</button>
   </div>
 </header>
-<div class="shell">
-  <nav class="rail" aria-label="画面">
-    {% for key, label, url, note in nav %}
-      <a href="{{ url }}" class="{% if key == current %}on{% endif %}{% if key not in ready %} pending{% endif %}" data-nav="{{ key }}" title="{{ note }}">
-        <span class="lbl">{{ label }}</span><span class="note">{{ note }}</span>
-      </a>
-    {% endfor %}
-  </nav>
-  <main id="main">
+<nav class="stepbar" aria-label="作業の順番">
+  {% for s in steps %}
+    <a href="{{ s.url }}" class="step{% if s.no == step %} cur{% endif %}{% if not s.ready %} pending{% endif %}" data-step="{{ s.no }}"{% if s.no == step %} aria-current="step"{% endif %}>
+      <span class="dot">{{ s.no }}</span>
+      <span class="txt"><span class="lbl">{{ s.label }}</span><span class="st" data-st="{{ s.no }}">{% if not s.ready %}準備中{% endif %}</span></span>
+    </a>
+  {% endfor %}
+</nav>
+<main id="main" data-step="{{ step }}">
+  <div class="page-head">
     <h1 class="page-title">{{ title }}</h1>
-    {% block content %}{% endblock %}
-  </main>
-</div>
+    {% if subscreens %}
+      <div class="subtabs" role="tablist" aria-label="{{ title }}">
+        {% for s in subscreens %}<a href="{{ s.url }}" class="subtab{% if s.key == current %} on{% endif %}" role="tab" aria-selected="{{ 'true' if s.key == current else 'false' }}">{{ s.label }}{% if not s.ready %}<small>準備中</small>{% endif %}</a>{% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  {% block content %}{% endblock %}
+</main>
+<footer class="stepfoot">
+  {% if step %}
+    {% if prev_url %}<a class="btn" href="{{ prev_url }}">← 戻る</a>{% else %}<span></span>{% endif %}
+    <span class="hint">{{ hint }}</span>
+    <a class="btn go" id="nextBtn" href="{{ next_url }}">{{ next_label }}</a>
+  {% else %}
+    <a class="btn" href="#" data-resume>← 作業に戻る</a>
+    <span class="hint">順番の外の作業です。上の工程を押すと作業に戻ります。</span>
+    <span></span>
+  {% endif %}
+</footer>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="offline" id="offline" hidden>バックエンドに接続できません。<button type="button" class="btn" id="reloadBtn">再読込</button></div>
 <dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
-<script>window.APP = {token: "{{ token }}", version: "{{ version }}", screen: "{{ current }}"};</script>
+<script>window.APP = {token: "{{ token }}", version: "{{ version }}", screen: "{{ current }}", step: {{ step }}};</script>
 <script type="module" src="{{ url_for('static', filename='js/app.js') }}?v={{ version }}"></script>
 {% block scripts %}{% endblock %}
 </body>

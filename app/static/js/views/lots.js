@@ -66,13 +66,13 @@ async function showLot() {
 function renderPlates(plates) {
   const p = document.getElementById("platePanel");
   p.hidden = false;
-  const list = el("div", { class: "row" }, ...plates.map((name) => {
+  const list = el("div", { class: "plategrid" }, ...plates.map((name) => {
     const b = el("button", { type: "button", class: "btn" + (ctx.plate === name ? " primary" : "") }, name);
     b.addEventListener("click", () => { ctx.plate = name; setCtx(ctx); renderPlates(plates); showPlate(); });
     return b;
   }));
   const detail = el("div", { id: "plateDetail", style: "margin-top:10px" });
-  p.replaceChildren(el("h2", {}, "板番号"), plates.length ? list : el("p", { class: "muted" }, "板フォルダがありません"), detail);
+  p.replaceChildren(el("h2", {}, "板を選ぶ ", el("span", { class: "small muted" }, `${plates.length} 枚`)), plates.length ? list : el("p", { class: "muted" }, "板フォルダがありません"), detail);
   if (!ctx.plate && plates.length) { ctx.plate = plates[0]; setCtx(ctx); renderPlates(plates); }
   if (ctx.plate) showPlate();
 }
@@ -81,16 +81,12 @@ async function showPlate() {
   const box = document.getElementById("plateDetail");
   try {
     const s = await api("/api/plate", { params: ctxParams(ctx) });
-    const go = (path) => () => { location.href = `${path}?${new URLSearchParams(ctxParams(ctx, { label: ctx.label }))}`; };
     box.replaceChildren(
       el("div", { class: "flags" }, flag(s.has_jyouban, "JYOBAN.CSV"), flag(s.has_itaatsu, "ITAATSU.CSV"), flag(s.has_freesori, "FREESORI.CSV")),
       el("dl", { class: "kv", style: "margin-top:8px" },
         el("dt", {}, "作業日時"), el("dd", {}, s.work_period || ""),
         el("dt", {}, "正味作業時間"), el("dd", {}, s.work_seconds || "")),
-      el("div", { class: "row", style: "margin-top:10px" },
-        el("button", { type: "button", class: "btn primary", onclick: go("/analysis") }, "歪・板厚を見る"),
-        el("button", { type: "button", class: "btn", onclick: go("/got"), disabled: !s.has_itaatsu }, "GOT補正値"),
-        el("button", { type: "button", class: "btn", onclick: go("/calibration"), disabled: !(ctx.test === "1" && s.has_jyouban) }, "校正記録(テスト材)")),
+      el("p", { class: "small muted", style: "margin:10px 0 0" }, "下の「次へ」で歪・板厚に進みます。"),
     );
   } catch (e) { box.replaceChildren(el("p", { class: "red" }, e.message)); }
 }

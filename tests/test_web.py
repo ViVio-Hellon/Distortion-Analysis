@@ -71,6 +71,18 @@ class 画面(WebBase):
             self.assertEqual(r.status_code, 200, path)
             self.assertIn(TOKEN, r.get_data(as_text=True))
 
+    def test_工程バーと戻る次へ(self):
+        html = self._text("/analysis")
+        self.assertIn('class="stepbar"', html)
+        self.assertIn('aria-current="step"', html)
+        self.assertIn('href="/lots">← 戻る', html)
+        self.assertIn("次へ：GOT補正 →", html)
+        self.assertIn("次のロットへ →", self._text("/daily"))
+        self.assertIn("引当・積合せ", self._text("/daily"))
+        tool = self._text("/settings")
+        self.assertIn("data-resume", tool)
+        self.assertNotIn('aria-current="step"', tool)
+
     def test_ビューアは同梱ファイルだけを読む(self):
         r = self.c.get("/viewer/embed?folder=117", headers={"Host": "127.0.0.1"})
         self.assertEqual(r.status_code, 302)
@@ -102,6 +114,14 @@ class ロットと解析(WebBase):
         self.post("/api/analysis/itaatsu", LOT)
         info = self.get("/api/calib").get_json()["loaded"]["data"]
         self.assertEqual(info["cells"], {})
+
+    def test_工程の済未(self):
+        self.post("/api/analysis/main", dict(LOT, anomaly=True))
+        p = self.get("/api/progress", **LOT).get_json()
+        self.assertTrue(p["analysis"]["done"])
+        self.assertTrue(p["analysis"]["text"].startswith("対象板データ抽出"))
+        p2 = self.get("/api/progress", **dict(LOT, plate="P002")).get_json()
+        self.assertFalse(p2["analysis"]["done"])
 
     def test_ロット文字列が違えば選び直し(self):
         r = self.post("/api/analysis/main", dict(LOT, lot="H000A50 X"))

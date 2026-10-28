@@ -1,31 +1,65 @@
-"""画面(HTML)。中身は各画面の JS が API から読み込んで描く。"""
+"""画面(HTML)。中身は各画面の JS が API から読み込んで描く。
+
+画面の枠は「工程ガイド」: 上の工程バー(①〜⑤)を順に進め、順番の外の作業は右上の「管理」から開く。
+"""
 from __future__ import annotations
 
-from flask import Blueprint, current_app, redirect, render_template, url_for
+from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
 bp = Blueprint("pages", __name__)
 
-# 左メニュー: (キー, 見出し, URL, 説明)
-NAV = [
-    ("lots", "ロット・板", "/lots", "ロットと板を選ぶ"),
-    ("analysis", "歪・板厚", "/analysis", "歪解析・板歪可視化・板厚"),
-    ("got", "GOT補正値", "/got", "板厚補正値の計算と反映"),
-    ("calibration", "校正記録", "/calibration", "校正値Load・Save・判定"),
-    ("zeropoint", "定盤ゼロ点", "/zeropoint", "DebugHizumiHosei の確認"),
-    ("report", "帳票(AIM実績)", "/report", "ロットの検査実績と梱包"),
-    ("daily", "日報・引継ぎ", "/daily", "AIM日報・引継ぎ用・重量"),
-    ("hiki", "引当・積合せ", "/hiki", "引当一覧・表題・積合せ票"),
-    ("settings", "設定", "/settings", "参照先・出力先・引当DB"),
+# 工程: (番号, 見出し, 最初に開く画面キー, 下の帯の案内)
+STEPS = [
+    (1, "ロット・板", "lots", "ロットと板を選んでから次へ。"),
+    (2, "歪・板厚", "analysis", "対象板データ抽出で歪・板厚を確かめたら次へ。"),
+    (3, "GOT補正", "got", "ﾏｲｸﾛﾒｰﾀ値を入れて計算・反映したら次へ。"),
+    (4, "帳票", "report", "帳票出力・再カウント・梱包振り分けをしたら次へ。"),
+    (5, "日報・引当", "daily", "日報・引当を済ませたら次のロットへ。"),
+]
+# 画面キー → (工程番号, 見出し)。工程5は2画面
+SCREENS = {
+    "lots": (1, "ロット・板"),
+    "analysis": (2, "歪・板厚"),
+    "got": (3, "GOT補正値"),
+    "report": (4, "帳票(AIM実績)"),
+    "daily": (5, "日報・引当"),
+    "hiki": (5, "日報・引当"),
+}
+SUBSCREENS = {5: [("daily", "日報・引継ぎ"), ("hiki", "引当・積合せ")]}
+# 管理(順番の外の作業)
+TOOLS = [
+    ("calibration", "校正記録", "校正値Load・Save・判定"),
+    ("zeropoint", "定盤ゼロ点", "DebugHizumiHosei の確認"),
+    ("settings", "設定", "参照先・出力先・引当DB"),
 ]
 READY = {"lots", "analysis", "got", "calibration", "zeropoint", "settings"}
 
 
+def _url(key: str) -> str:
+    return url_for("pages.page", key=key)
+
+
 def ctx(key: str) -> dict:
+    step = SCREENS.get(key, (0, ""))[0]
+    title = SCREENS[key][1] if key in SCREENS else next(t[1] for t in TOOLS if t[0] == key)
+    prev_url = next_url = None
+    next_label = ""
+    if step:
+        prev_url = _url(STEPS[step - 2][2]) if step > 1 else None
+        if step < len(STEPS):
+            nxt = STEPS[step]
+            next_url, next_label = _url(nxt[2]), f"次へ：{nxt[1]} →"
+        else:
+            next_url, next_label = _url("lots"), "次のロットへ →"
     return {
-        "nav": NAV, "ready": READY, "current": key,
+        "steps": [{"no": n, "label": lbl, "url": _url(k), "key": k, "ready": k in READY} for n, lbl, k, _h in STEPS],
+        "tools": [{"key": k, "label": lbl, "note": note, "url": _url(k)} for k, lbl, note in TOOLS],
+        "subscreens": [{"key": k, "label": lbl, "url": _url(k), "ready": k in READY} for k, lbl in SUBSCREENS.get(step, [])],
+        "step": step, "hint": STEPS[step - 1][3] if step else "",
+        "prev_url": prev_url, "next_url": next_url, "next_label": next_label,
+        "ready": READY, "current": key,
         "token": current_app.config["TOKEN"], "version": current_app.config["VERSION"],
-        "app_name": current_app.config["APP_NAME"],
-        "title": next((n[1] for n in NAV if n[0] == key), ""),
+        "app_name": current_app.config["APP_NAME"], "title": title,
     }
 
 
@@ -36,7 +70,7 @@ def index():
 
 @bp.get("/<key>")
 def page(key: str):
-    keys = {n[0] for n in NAV}
+    keys = set(SCREENS) | {t[0] for t in TOOLS}
     if key not in keys:
         return redirect(url_for("pages.page", key="lots"))
     if key not in READY:
@@ -47,7 +81,6 @@ def page(key: str):
 @bp.get("/viewer/embed")
 def viewer_embed():
     """板歪可視化ビューア(iframe の中身)。同梱した静的ページへ、選んだ板の指定を付けて渡す。"""
-    from flask import request
     target = url_for("static", filename="viewer/index.html")
     qs = request.query_string.decode("ascii", "ignore")
     return redirect(f"{target}?{qs}" if qs else target)

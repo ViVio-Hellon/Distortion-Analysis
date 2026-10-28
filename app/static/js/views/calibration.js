@@ -55,7 +55,7 @@ async function edit(ref, inp) {
 }
 
 document.getElementById("btnLoad").addEventListener("click", (e) => busy(e.currentTarget, async () => {
-  if (!(ctx.test === "1" && ctx.folder && ctx.plate)) { toast("テスト材測定後にLoadしてください。(「ロット・板」でテスト材の板を選びます)", "warn"); return; }
+  if (!(ctx.test === "1" && ctx.folder && ctx.plate)) { toast("テスト材測定後にLoadしてください。(工程①「ロット・板」でテスト材の板を選びます)", "warn"); return; }
   const r = await api("/api/calib/load", { method: "POST", body: ctxParams(ctx) });
   state = r; render(); toast(r.message || "出力OK", "ok");
 }));

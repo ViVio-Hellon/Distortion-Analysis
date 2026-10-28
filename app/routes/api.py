@@ -44,6 +44,14 @@ def plate():
     return jsonify(workspace.plate_detail(folder, lot_, plate_, test))
 
 
+@bp.get("/api/progress")
+@refusals
+def progress():
+    """工程バーの済・未(画面の表示用。業務データは変えない)。"""
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.progress(folder, lot_, plate_, test))
+
+
 @bp.get("/api/jyouban/raw")
 @refusals
 def jyouban_raw():

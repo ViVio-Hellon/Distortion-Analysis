@@ -116,6 +116,25 @@ def data_sheet_info() -> dict:
     return {"data": d, "kousei": k}
 
 
+def progress(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
+    """工程バー用: 選んだロット・板で、この PC で済んだ作業(読むだけ)。
+
+    歪・板厚 = 最後に記録した寸法データ(DATA)がこの板のもの、GOT = 変更履歴にこの板の行がある。
+    """
+    e = resolve(folder, lot, test_mode)
+    target = f"{e.label} {plate}"
+    with db.reading() as conn:
+        d = _get_meta_json(conn, META_DATA)
+        g = conn.execute("SELECT created_at FROM got_history WHERE lot_text=? AND plate=? ORDER BY id DESC LIMIT 1",
+                         (e.label, plate)).fetchone()
+    hz = d if d and d.get("label") == target else None
+    return {
+        "label": e.label,
+        "analysis": {"done": hz is not None, "text": f"{hz['source']} {hz['at'][11:16]}" if hz else ""},
+        "got": {"done": g is not None, "text": f"反映済 {g[0][5:16].replace('-', '/')}" if g else ""},
+    }
+
+
 def _read_jyouban(e: nas_data.LotEntry, plate: str) -> jyouban.Jyouban:
     path = plate_path(e, plate, "JYOUBAN.csv")
     if not os.path.isfile(path):

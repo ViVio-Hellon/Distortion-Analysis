@@ -1,22 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="panel" style="margin-bottom:12px">
-  <div class="row" style="align-items:center">
-    <strong id="target" class="muted">ロット・板が選ばれていません(「ロット・板」で選択)</strong>
-    <fieldset style="border:1px solid var(--line);border-radius:6px;padding:2px 10px">
-      <legend class="small muted">歪データ処理</legend>
-      <label><input type="radio" name="anomaly" value="1" checked> 異常値除去</label>
-      <label><input type="radio" name="anomaly" value="0"> 未処理</label>
-    </fieldset>
-    <button type="button" class="btn primary" id="btnMain">対象板データ抽出</button>
-    <button type="button" class="btn" id="btnHizumi">寸法歪データ強制読込</button>
-    <button type="button" class="btn" id="btnItaatsu">板厚データ強制読込</button>
-    <span class="grow"></span>
-    <button type="button" class="btn" id="btnPrint" disabled>印刷用ページ</button>
-    <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
+<div class="panel toolbar" style="margin-bottom:10px">
+  <strong id="target" class="muted">ロット・板が選ばれていません(工程①で選択)</strong>
+  <div class="seg" role="radiogroup" aria-label="歪データ処理">
+    <label><input type="radio" name="anomaly" value="1" checked><span>異常値除去</span></label>
+    <label><input type="radio" name="anomaly" value="0"><span>未処理</span></label>
   </div>
-  <p class="small muted" style="margin:6px 0 0" id="loadedNote"></p>
+  <button type="button" class="btn primary strong" id="btnMain">対象板データ抽出</button>
+  <details class="menu">
+    <summary class="btn">強制読込 ▾</summary>
+    <div class="menu-body">
+      <button type="button" class="btn" id="btnHizumi">寸法歪データ強制読込</button>
+      <button type="button" class="btn" id="btnItaatsu">板厚データ強制読込</button>
+    </div>
+  </details>
+  <span class="grow"></span>
+  <button type="button" class="btn" id="btnPrint" disabled>印刷用ページ</button>
+  <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
 </div>
+<p class="small muted" style="margin:0 0 8px" id="loadedNote"></p>
 <div id="result"></div>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/analysis.js') }}?v={{ version }}"></script>{% endblock %}

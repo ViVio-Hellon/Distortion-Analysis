@@ -1,5 +1,5 @@
 // GOT 補正値(VBA UserForm2)
-import { api, ask, busy, ctxParams, el, getCtx, toast, toastError } from "../app.js";
+import { api, ask, busy, ctxParams, el, getCtx, refreshSteps, toast, toastError } from "../app.js";
 
 const ctx = getCtx();
 let state = null;            // /api/got の結果
@@ -33,7 +33,7 @@ async function applyMode(mode, value = "") {
         new_north: p.new_north, new_center: p.new_center, new_south: p.new_south }),
     });
     toast("反映しました(変更履歴に追加)", "ok");
-    render(); loadValues(); loadHistory();
+    render(); loadValues(); loadHistory(); refreshSteps(ctx);
   } catch (e) { if (e.code !== "cancelled") toastError(e); }
 }
 

@@ -80,18 +80,36 @@ export function getCtx() {
 }
 export function setCtx(ctx) {
   try { localStorage.setItem(CTX_KEY, JSON.stringify(ctx)); } catch (e) { /* 保存できなくても動く */ }
-  renderChip(ctx);
+  refreshSteps(ctx);
 }
 export function ctxParams(ctx, extra = {}) {
   return { folder: ctx.folder || "", lot: ctx.lot || "", plate: ctx.plate || "", test: ctx.test || "0", ...extra };
 }
-function renderChip(ctx) {
-  const chip = document.getElementById("lotChip");
-  if (!chip) return;
-  if (ctx && ctx.folder) {
-    chip.hidden = false;
-    chip.textContent = `${ctx.test === "1" ? "テスト材 " : ""}${ctx.label || ctx.folder}  ${ctx.plate || ""}`;
-  } else chip.hidden = true;
+
+// ---- 工程バーの済・未(①は選んだロット・板、②③はこの PC の記録から) ----
+function setStep(no, text, done) {
+  const st = document.querySelector(`.stepbar [data-st="${no}"]`);
+  if (!st) return;
+  st.textContent = text;
+  st.closest(".step").classList.toggle("done", !!done);
+}
+let stepSeq = 0;
+export async function refreshSteps(ctx = getCtx()) {
+  const seq = ++stepSeq;
+  const chosen = !!(ctx.folder && ctx.plate);
+  setStep(1, chosen ? `${ctx.test === "1" ? "テスト材 " : ""}${ctx.label || ctx.folder} ${ctx.plate}` : "未選択", chosen);
+  const next = document.getElementById("nextBtn");
+  if (next && window.APP.step === 1) next.classList.toggle("off", !chosen);
+  if (!chosen) { setStep(2, "ロット未選択", false); setStep(3, "ロット未選択", false); return; }
+  try {
+    const p = await api("/api/progress", { params: ctxParams(ctx) });
+    if (seq !== stepSeq) return;
+    setStep(2, p.analysis.done ? p.analysis.text : "未抽出", p.analysis.done);
+    setStep(3, p.got.done ? p.got.text : "未反映", p.got.done);
+  } catch (e) {
+    if (seq !== stepSeq) return;
+    setStep(2, "", false); setStep(3, "", false);
+  }
 }
 export function reportUrl(path, params) {
   const q = new URLSearchParams({ ...params, t: T() });
@@ -138,4 +156,14 @@ document.getElementById("quitBtn")?.addEventListener("click", async () => {
   document.body.innerHTML = "<p style='padding:24px;font-size:18px'>終了しました。このタブは閉じてください。</p>";
 });
 document.getElementById("reloadBtn")?.addEventListener("click", () => location.reload());
-startClock(); startHeartbeat(); theme(); renderChip(getCtx());
+function stepNav() {
+  const k = "aim.lastStep";
+  if (window.APP.step) { try { localStorage.setItem(k, location.pathname); } catch (e) { /* なし */ } }
+  const resume = document.querySelector("[data-resume]");
+  if (resume) { let u = "/lots"; try { u = localStorage.getItem(k) || u; } catch (e) { /* なし */ } resume.href = u; }
+  const next = document.getElementById("nextBtn");
+  next?.addEventListener("click", (ev) => {
+    if (next.classList.contains("off")) { ev.preventDefault(); toast("ロットと板を選んでください。", "warn"); }
+  });
+}
+startClock(); startHeartbeat(); theme(); stepNav(); refreshSteps(getCtx());
