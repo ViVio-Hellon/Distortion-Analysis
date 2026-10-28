@@ -6,7 +6,7 @@ import os
 
 from flask import Blueprint, Response, jsonify
 
-from inspection_tool import db, got_correction, report_service, report_view, settings, workspace
+from inspection_tool import db, got_correction, report_service, report_view, settings, shikake_service, workspace
 from inspection_tool import vba_compat as vc
 
 from .. import ApiError
@@ -279,6 +279,79 @@ def report_op():
     out = report_service.run(str(b.get("op", "")), int(b.get("version") or 0), list(b.get("answers") or []),
                              b.get("started"), b.get("options"), b.get("params") or {})
     return jsonify(_report_reply(out))
+
+
+# ---------------------------------------------------------------------------
+# 仕掛データ(引当一覧・オーダー一覧)
+# ---------------------------------------------------------------------------
+
+
+def _report_lots() -> list[str]:
+    """いまの帳票のロットNo(D列、データ行の重複なし)。"""
+    from inspection_tool.sheet_model import Sheet, cstr
+    doc, _ver = report_service.current()
+    if not doc:
+        return []
+    ws = Sheet.from_doc(doc["sheet"])
+    lots: list[str] = []
+    for r in range(2, ws.end_up(1) + 1):
+        v = cstr(ws.get(r, 4))
+        if v and v not in lots:
+            lots.append(v)
+    return lots
+
+
+@bp.get("/api/shikake/status")
+@refusals
+def shikake_status():
+    st = shikake_service.status()
+    st["report_lots"] = _report_lots()
+    return jsonify(st)
+
+
+@bp.post("/api/shikake/import")
+@refusals
+def shikake_import():
+    """引当表作成 / オーダー更新(kind=both なら両方)"""
+    kind = str(body().get("kind", "both"))
+    kinds = ["hiki", "order"] if kind == "both" else [kind]
+    done, errors = [], []
+    for k in kinds:
+        try:
+            done.append(shikake_service.import_list(k))
+        except shikake_service.ShikakeError as e:
+            errors.append(str(e))
+    if errors and not done:
+        raise ApiError("\n".join(errors), 422, "not_loaded")
+    return jsonify({"done": done, "errors": errors})
+
+
+@bp.get("/api/shikake/lot")
+@refusals
+def shikake_lot():
+    lots = [x for x in arg("lots").split(",") if x] or _report_lots()
+    out = shikake_service.lot_rows(lots)
+    out["lots"] = lots
+    return jsonify(out)
+
+
+@bp.get("/api/shikake/list")
+@refusals
+def shikake_list():
+    kind = arg("kind", "hiki")
+    if kind not in ("hiki", "order"):
+        raise ApiError("一覧の種類が正しくありません")
+    try:
+        offset, limit = max(0, int(arg("offset", "0"))), min(500, max(1, int(arg("limit", "200"))))
+    except ValueError:
+        raise ApiError("表示する範囲が正しくありません")
+    return jsonify(shikake_service.page(kind, arg("q").strip(), offset, limit))
+
+
+@bp.get("/api/shikake/probe")
+@refusals
+def shikake_probe():
+    return jsonify(shikake_service.probe())
 
 
 @bp.get("/api/zeropoint")

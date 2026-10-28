@@ -136,9 +136,21 @@ def progress(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
         "label": e.label,
         "analysis": {"done": hz is not None, "text": f"{hz['source']} {hz['at'][11:16]}" if hz else ""},
         "got": {"done": g is not None, "text": f"反映済 {g[0][5:16].replace('-', '/')}" if g else ""},
+        "hiki": _hiki_progress(),
         "report": {"done": rep is not None,
                    "text": f"出力済 {str(rep.get('created_at', ''))[11:16]}" if rep else ""},
     }
+
+
+def _hiki_progress() -> dict:
+    """工程⑤: 今日、引当一覧を取り込んだか。"""
+    with db.reading() as conn:
+        row = conn.execute("SELECT updated_at FROM lot_documents WHERE kind='hiki_list' AND lot_key='current'").fetchone()
+    if row is None:
+        return {"done": False, "text": "仕掛データ未取込"}
+    when = str(row[0])
+    today = dt.date.today().isoformat()
+    return {"done": when.startswith(today), "text": f"引当一覧 {when[5:16].replace('-', '/')}"}
 
 
 def _read_jyouban(e: nas_data.LotEntry, plate: str) -> jyouban.Jyouban:

@@ -14,25 +14,24 @@ STEPS = [
     (2, "歪・板厚", "analysis", "対象板データ抽出で歪・板厚を確かめたら次へ。"),
     (3, "GOT補正", "got", "ﾏｲｸﾛﾒｰﾀ値を入れて計算・反映したら次へ。"),
     (4, "帳票", "report", "帳票出力・再カウント・梱包振り分けをしたら次へ。"),
-    (5, "日報・引当", "daily", "日報・引当を済ませたら次のロットへ。"),
+    (5, "引当・積合せ", "hiki", "仕掛データを取り込み、引当を確かめたら次のロットへ。"),
 ]
-# 画面キー → (工程番号, 見出し)。工程5は2画面
+# 画面キー → (工程番号, 見出し)
 SCREENS = {
     "lots": (1, "ロット・板"),
     "analysis": (2, "歪・板厚"),
     "got": (3, "GOT補正値"),
     "report": (4, "帳票(AIM実績)"),
-    "daily": (5, "日報・引当"),
-    "hiki": (5, "日報・引当"),
+    "hiki": (5, "引当・積合せ"),
 }
-SUBSCREENS = {5: [("daily", "日報・引継ぎ"), ("hiki", "引当・積合せ")]}
+SUBSCREENS: dict[int, list[tuple[str, str]]] = {}   # 日報・引継ぎは移植しない(利用者の指示で削除)
 # 管理(順番の外の作業)
 TOOLS = [
     ("calibration", "校正記録", "校正値Load・Save・判定"),
     ("zeropoint", "定盤ゼロ点", "DebugHizumiHosei の確認"),
     ("settings", "設定", "参照先・出力先・引当DB"),
 ]
-READY = {"lots", "analysis", "got", "report", "calibration", "zeropoint", "settings"}
+READY = {"lots", "analysis", "got", "report", "hiki", "calibration", "zeropoint", "settings"}
 
 
 def _url(key: str) -> str:

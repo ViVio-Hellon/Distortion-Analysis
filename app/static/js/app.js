@@ -115,6 +115,7 @@ export async function refreshSteps(ctx = getCtx()) {
       setStep(3, p.got.done ? p.got.text : "未反映", p.got.done);
     }
     setStep(4, p.report.done ? p.report.text : "未出力", p.report.done);
+    setStep(5, p.hiki.text, p.hiki.done);
   } catch (e) {
     if (seq !== stepSeq) return;
     setStep(2, "", false); setStep(3, "", false); setStep(4, "", false);

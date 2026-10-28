@@ -7,6 +7,7 @@ from typing import Any, Callable
 from flask import request
 
 from inspection_tool.report_service import ReportError
+from inspection_tool.shikake_service import ShikakeError
 from inspection_tool.workspace import Refused
 
 from .. import ApiError
@@ -49,6 +50,6 @@ def refusals(fn: Callable) -> Callable:
             return fn(*a, **kw)
         except Refused as e:
             raise ApiError(e.message, e.status, e.code)
-        except ReportError as e:
+        except (ReportError, ShikakeError) as e:
             raise ApiError(str(e), e.status, e.code)
     return wrapper

@@ -1,4 +1,4 @@
-"""PCごとの設定(参照先フォルダ・出力先・引当DB・作業者名など)。
+"""PCごとの設定(参照先フォルダ・出力先・仕掛データの読み方など)。
 
 VBA ではコードに直書きされていた値を、ここで既定値として持ち、
 設定画面から変えられるようにする。ファイルは `<データフォルダ>/settings.json`。
@@ -36,15 +36,33 @@ FIELDS: list[dict[str, Any]] = [
      "label": "定盤ゼロ点のフォルダ(Hizumi)", "help": "DebugHizumiHosei*.csv がある場所", "kind": "dir"},
     {"key": "kensa_check_xlsx", "default": r"C:\Users\NLM\Documents\【1】業務\品質関係\高精度\高精度公差.xlsx",
      "group": "参照先", "label": "目視チェックシートのブック", "help": "「目視チェックシート」シートを含むブック", "kind": "file"},
-    # --- 引当・オーダー ---
-    {"key": "hiki_db_path", "default": "", "group": "引当・オーダー",
-     "label": "引当DBのファイル", "help": ".sqlite3 / .db / .accdb / .mdb、または固定長テキスト(sikahik*.txt)のフォルダ", "kind": "file_or_dir"},
-    {"key": "hiki_db_table", "default": "", "group": "引当・オーダー",
-     "label": "引当DBの表の名前", "help": "DB の場合のみ。空なら候補を一覧から選べます", "kind": "text"},
-    {"key": "order_db_path", "default": "", "group": "引当・オーダー",
-     "label": "オーダーDBのファイル", "help": "空なら引当DBと同じファイル", "kind": "file_or_dir"},
-    {"key": "order_db_table", "default": "", "group": "引当・オーダー",
-     "label": "オーダーDBの表の名前", "help": "DB の場合のみ", "kind": "text"},
+    # --- 仕掛データ(引当・オーダー) ---
+    {"key": "shikake_source", "default": "auto", "group": "仕掛データ(引当・オーダー)",
+     "label": "仕掛データの読み方", "kind": "choice",
+     "choices": [["auto", "自動(オンラインが読めなければオフライン)"], ["online", "オンライン(仕掛台帳)"],
+                 ["offline", "オフライン(テキスト sikahik・sikaodr)"]],
+     "help": "引当表作成・オーダー更新でどちらを読むか。読んだ一覧はこの PC に残るので、あとでネットワークが無くても使えます"},
+    {"key": "shikake_db_dir", "default": r"\\nlmsrvngy03\Read\【New】仕掛\台帳", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 仕掛台帳のフォルダ", "help": "SIKAHIKI・SIKAODR・SIKALOT(.sqlite3)がある場所(python-web-tools と同じ既定値)", "kind": "dir"},
+    {"key": "shikake_db_dir2", "default": "", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 2つ目のフォルダ", "help": "1つ目にファイルが無いときに探す場所(空なら使わない)", "kind": "dir"},
+    {"key": "shikake_db_hiki", "default": "SIKAHIKI.sqlite3", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 引当のファイル名", "help": "", "kind": "text"},
+    {"key": "shikake_db_order", "default": "SIKAODR.sqlite3", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 受注(オーダー)のファイル名", "help": "", "kind": "text"},
+    {"key": "shikake_db_lot", "default": "SIKALOT.sqlite3", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: ロットのファイル名", "help": "製造寸法・用途を引当につなぐのに使う", "kind": "text"},
+    {"key": "shikake_db_table", "default": "仕掛", "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 表の名前", "help": "3つのファイルとも同じ名前の表", "kind": "text"},
+    {"key": "shikake_text_dir", "default": r"C:\Users\NLM\Desktop", "group": "仕掛データ(引当・オーダー)",
+     "label": "オフライン: テキストのフォルダ", "help": "VBA の既定値。ホストの出力先(\\\\Nlmfanago02d\\仕掛ﾃﾞｰﾀ など)にもできます", "kind": "dir"},
+    {"key": "shikake_text_hiki", "default": "sikahik{yyyymmdd}.txt", "group": "仕掛データ(引当・オーダー)",
+     "label": "オフライン: 引当ファイル名", "help": "{yyyymmdd} は今日の日付になります", "kind": "text"},
+    {"key": "shikake_text_order", "default": "sikaodr{yyyymmdd}.txt", "group": "仕掛データ(引当・オーダー)",
+     "label": "オフライン: オーダーファイル名", "help": "{yyyymmdd} は今日の日付になります", "kind": "text"},
+    {"key": "shikake_db_columns", "default": None, "group": "仕掛データ(引当・オーダー)",
+     "label": "オンライン: 列の対応", "kind": "json",
+     "help": "仕掛台帳の列 → 引当一覧・オーダー一覧の列。「表.列」で書きます(表は 引当/受注/ロット)。空にすると既定に戻ります"},
     # --- 出力先 ---
     {"key": "calib_output_dirs", "default": [r"C:\校正履歴", r"\\NLM-LANDISK\disk1\PC3\校正履歴"], "group": "出力先",
      "label": "校正記録の保存先", "help": "月ごとに <フォルダ>\\yyyy.mm\\yyyymm校正記録.xlsx を保存(1行に1か所)", "kind": "dirs"},
@@ -53,10 +71,6 @@ FIELDS: list[dict[str, Any]] = [
     # --- 判定・業務の決まり ---
     {"key": "high_precision_codes", "default": ["H162", "H191", "H241", "H242"], "group": "判定・業務の決まり",
      "label": "高精度とみなす用途コード", "help": "帳票の判定語を 高精度/中精度/廃棄 にする用途コード", "kind": "list"},
-    {"key": "operators", "default": ["吉井", "加賀谷", "鬼龍院", "森川", "ﾁﾝﾊﾟﾝ山地"], "group": "判定・業務の決まり",
-     "label": "検査員(引継ぎ用の表記)", "help": "1人目が日勤者(直区分の表が違う)", "kind": "list"},
-    {"key": "operators_daily", "default": ["吉井", "加賀谷", "梶田", "森川", "山田(有)"], "group": "判定・業務の決まり",
-     "label": "検査員(日報の表記)", "help": "VBA では日報と引継ぎ用で表記が違う(同じ順番)", "kind": "list"},
     {"key": "anomaly_high", "default": 100000, "group": "判定・業務の決まり",
      "label": "歪の異常値(以上)", "help": "異常値除去で置き換える値の下限", "kind": "number"},
     {"key": "anomaly_low", "default": 3500, "group": "判定・業務の決まり",
@@ -66,6 +80,15 @@ FIELDS: list[dict[str, Any]] = [
     {"key": "zero_point_threshold", "default": 0, "group": "判定・業務の決まり",
      "label": "定盤ゼロ点の閾値(既定)", "help": "この値以下のセルを抽出(画面で変更可)", "kind": "number"},
 ]
+
+def _default_columns() -> dict:
+    from .shikake import DEFAULT_DB_COLUMNS
+    return copy.deepcopy(DEFAULT_DB_COLUMNS)
+
+
+for _f in FIELDS:
+    if _f["key"] == "shikake_db_columns":
+        _f["default"] = _default_columns()
 
 DEFAULTS = {f["key"]: f["default"] for f in FIELDS}
 
@@ -108,6 +131,22 @@ def _coerce(field: dict, value: Any) -> Any:
         else:
             items = [str(s).strip() for s in (value or [])]
         return [s for s in items if s]
+    if kind == "choice":
+        allowed = [c[0] for c in field["choices"]]
+        if value not in allowed:
+            raise SettingsError(f"「{field['label']}」の値が正しくありません")
+        return value
+    if kind == "json":
+        if isinstance(value, str):
+            if value.strip() == "":
+                return copy.deepcopy(field["default"])
+            try:
+                value = json.loads(value)
+            except ValueError:
+                raise SettingsError(f"「{field['label']}」は JSON で書いてください")
+        if not isinstance(value, dict):
+            raise SettingsError(f"「{field['label']}」は {{…}} の形で書いてください")
+        return value
     if kind == "number":
         try:
             return float(value) if "." in str(value) else int(value)

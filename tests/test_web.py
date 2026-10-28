@@ -66,7 +66,7 @@ class 安全(WebBase):
 
 class 画面(WebBase):
     def test_各画面が開く(self):
-        for path in ("/lots", "/analysis", "/got", "/calibration", "/zeropoint", "/settings", "/report", "/daily", "/hiki"):
+        for path in ("/lots", "/analysis", "/got", "/calibration", "/zeropoint", "/settings", "/report", "/hiki"):
             r = self.c.get(path, headers={"Host": "127.0.0.1"})
             self.assertEqual(r.status_code, 200, path)
             self.assertIn(TOKEN, r.get_data(as_text=True))
@@ -77,8 +77,9 @@ class 画面(WebBase):
         self.assertIn('aria-current="step"', html)
         self.assertIn('href="/lots">← 戻る', html)
         self.assertIn("次へ：GOT補正 →", html)
-        self.assertIn("次のロットへ →", self._text("/daily"))
-        self.assertIn("引当・積合せ", self._text("/daily"))
+        self.assertIn("次のロットへ →", self._text("/hiki"))
+        self.assertIn("引当・積合せ", self._text("/hiki"))
+        self.assertEqual(self._status("/daily"), 302)      # 日報・引継ぎは削除
         tool = self._text("/settings")
         self.assertIn("data-resume", tool)
         self.assertNotIn('aria-current="step"', tool)
@@ -240,6 +241,42 @@ class 帳票(WebBase):
         self.assertEqual(r["state"]["form"]["M"][:2], ["10", "1"])
 
 
+class 仕掛データ(WebBase):
+    def test_オフラインのテキストを取り込んで帳票のロットを引く(self):
+        import datetime as _dt
+        folder = tempfile.mkdtemp()
+        today = _dt.date.today().strftime("%Y%m%d")
+        line = list(" " * 6400)
+        def put(pos, text):
+            line[pos - 1:pos - 1 + len(text)] = list(text)
+        put(1, "00000001"); put(11, "40424020"); put(21, "H573N51"); put(31, "N050395")
+        put(80 + 1071, "01"); put(1153, "KEN "); put(1185, "    1000"); put(1201, "    1000"); put(1217, "250919")
+        put(941, "  100.0"); put(3173, "  1000.0"); put(3189, "  1000.0"); put(3692, "A"); put(3693, "923")
+        put(204, "ﾀｲﾜﾝ"); put(595, "  10.000"); put(603, "  1528.0"); put(611, "  3053.0")
+        with open(os.path.join(folder, f"sikahik{today}.txt"), "w", encoding="cp932", newline="") as f:
+            f.write("".join(line) + "\r\n")
+        oline = list(" " * 4900)
+        oline[1:9] = list("40424020"); oline[250:257] = list("208PRFI")
+        with open(os.path.join(folder, f"sikaodr{today}.txt"), "w", encoding="cp932", newline="") as f:
+            f.write(" " * 10 + "\r\n" + "".join(oline) + "\r\n")
+        self.post("/api/settings", {"values": {"shikake_text_dir": folder, "shikake_db_dir": os.path.join(folder, "なし"),
+                                               "shikake_source": "auto"}})
+        r = self.post("/api/shikake/import", {"kind": "both"}).get_json()
+        self.assertEqual([d["source"] for d in r["done"]], ["text", "text"])
+        self.assertIn("オンライン", r["done"][0]["notes"][0])          # 自動: 仕掛台帳が無い → テキスト
+        rows = self.get("/api/shikake/lot", lots="H573N51").get_json()["rows"]
+        self.assertEqual((rows[0]["order_no"], rows[0]["adjust_no"], rows[0]["delivery"], rows[0]["vc_a"], rows[0]["size"]),
+                         ("40424020", "923", "ﾀｲﾜﾝ", "208PRFI", "10.0×1528×3053"))
+        lst = self.get("/api/shikake/list", kind="hiki", q="H573").get_json()
+        self.assertEqual(lst["total"], 1)
+        probe = self.get("/api/shikake/probe").get_json()
+        self.assertTrue(all(p["ok"] for p in probe["offline"]))
+        # ファイルが無い日は取り込めない(前回の一覧は残る)
+        self.post("/api/settings", {"values": {"shikake_text_dir": os.path.join(folder, "x")}})
+        self.assertEqual(self.post("/api/shikake/import", {"kind": "hiki"}).status_code, 422)
+        self.assertTrue(self.get("/api/shikake/status").get_json()["lists"][0]["loaded"])
+
+
 class ゼロ点と設定(WebBase):
     def test_ゼロ点(self):
         r = self.get("/api/zeropoint").get_json()
@@ -250,9 +287,14 @@ class ゼロ点と設定(WebBase):
     def test_設定の保存と既定値(self):
         fields = {f["key"]: f for f in self.get("/api/settings").get_json()["fields"]}
         self.assertEqual(fields["high_precision_codes"]["default"], ["H162", "H191", "H241", "H242"])
-        r = self.post("/api/settings", {"values": {"hiki_db_path": r"C:\引当\SIKAHIKI.sqlite3"}}).get_json()
+        self.assertEqual(fields["shikake_source"]["default"], "auto")
+        self.assertEqual(fields["shikake_db_dir"]["default"], r"\\nlmsrvngy03\Read\【New】仕掛\台帳")
+        r = self.post("/api/settings", {"values": {"shikake_text_dir": r"D:\仕掛", "shikake_source": "offline"}}).get_json()
         got = {f["key"]: f["value"] for f in r["fields"]}
-        self.assertEqual(got["hiki_db_path"], r"C:\引当\SIKAHIKI.sqlite3")
+        self.assertEqual((got["shikake_text_dir"], got["shikake_source"]), (r"D:\仕掛", "offline"))
+        bad = self.post("/api/settings", {"values": {"shikake_source": "xx"}})
+        self.assertEqual(bad.status_code, 400)
+        self.post("/api/settings", {"values": {"shikake_source": "auto"}})
 
 
 if __name__ == "__main__":

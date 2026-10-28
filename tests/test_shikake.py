@@ -1,0 +1,182 @@
+"""仕掛データ: 旧ブックの引当一覧・オーダー一覧と同じになるか(テキストを組み立て直して読む)。"""
+import datetime as dt
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from inspection_tool import shikake as sk
+from inspection_tool import xlsx_io
+from inspection_tool.sheet_model import VbaRuntimeError
+
+from . import VBA_XLSM
+
+TODAY = dt.date(2025, 9, 19)
+HIKKB_CODE = {"S指定": "F", "W指定": "W", "調整": "T", "全量": "A", "": " "}
+
+
+def _text(v):
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return repr(v)[:-2] if v == int(v) else repr(v)
+    return str(v)
+
+
+def _yymmdd(v):
+    """セルの日付の値 → テキストの YYMMDD(セルに入れると "yy/mm/dd" になり、月/日/年 で日付化される)。"""
+    if v is None or v == "":
+        return "0"
+    if isinstance(v, dt.datetime):       # "mm/dd/yy" と読まれた → 元は yy=月 mm=日 dd=年
+        return f"{v.month:02d}{v.day:02d}{v.year % 100:02d}"
+    return v.replace("/", "")
+
+
+class Line:
+    def __init__(self, n):
+        self.buf = [" "] * n
+
+    def put(self, start, length, text):
+        text = str(text)[:length].ljust(length)
+        self.buf[start - 1:start - 1 + length] = list(text)
+
+    def __str__(self):
+        return "".join(self.buf)
+
+
+def hiki_line(s, r):
+    ln = Line(6400)
+    g = lambda c: s.get((r, c))  # noqa: E731
+    for col, start, length, _trim in sk.HIKI_FIELDS:
+        if col in (79, 81, 82, 83, 84):
+            continue
+        ln.put(start, length, _text(g(col)))
+    ln.put(3692, 1, HIKKB_CODE[g(19) or ""])
+    ln.put(3696, 8, _text(g(20)))
+    ln.put(380, 6, _yymmdd(g(15)))
+    for col, pos in sk.MANAGEMENT_DATES:
+        ln.put(pos, 6, _yymmdd(g(col)))
+    names = (g(79) or "").split()
+    n = int(g(80))
+    names = [""] * (n - len(names)) + names
+    stbn, cw, aw = g(81) or "", g(82) or 0.0, g(83) or 0.0
+    target = 0
+    if stbn.strip():
+        target = max(i for i, nm in enumerate(names, start=1) if nm == stbn.strip())
+    for t in range(1, n + 1):
+        base = 79 * (t - 1)
+        ln.put(1153 + base, 4, names[t - 1])
+        ln.put(1185 + base, 8, _text(cw))
+        if t == target:
+            ln.put(1201 + base, 8, _text(aw))
+            ln.put(1217 + base, 6, _yymmdd(g(84)))
+        elif target == 0 and t == 1:
+            ln.put(1201 + base, 8, _text(aw))
+        else:
+            ln.put(1201 + base, 8, "0")
+    return str(ln)
+
+
+def order_line(s, r):
+    ln = Line(4900)
+    for j, (start, length, _fmt, _t) in enumerate(sk.ORDER_COLS, start=1):
+        ln.put(start, length, _text(s.get((r, j))))
+    return str(ln)
+
+
+@unittest.skipUnless(os.path.isfile(VBA_XLSM), "旧ブックなし")
+class 旧ブックと同じ(unittest.TestCase):
+    def test_引当一覧(self):
+        s = xlsx_io.read_sheet(VBA_XLSM, "引当一覧")
+        last = max(r for (r, c) in s if c == 3)
+        text = "\r\n".join(hiki_line(s, r) for r in range(2, last + 1)) + "\r\n"
+        rows = sk.parse_hiki_text(text, TODAY)
+        self.assertEqual(len(rows), last - 1)
+        diff = []
+        for i, row in enumerate(rows, start=2):
+            for c in range(1, 137):
+                want = s.get((i, c))
+                got = row[c - 1]
+                if want != got:
+                    diff.append((i, c, sk.HIKI_HEADERS[c - 1], want, got))
+        self.assertEqual(diff[:10], [])
+        self.assertEqual([s.get((1, c)) for c in range(1, 137)], sk.HIKI_HEADERS)
+
+    def test_オーダー一覧(self):
+        s = xlsx_io.read_sheet(VBA_XLSM, "オーダー一覧")
+        last = max(r for (r, c) in s if c == 1)
+        text = "見出し(捨てられる行)\r\n" + "\r\n".join(order_line(s, r) for r in range(2, last + 1)) + "\r\n"
+        rows = sk.parse_order_text(text, TODAY)
+        self.assertEqual(len(rows), last - 1)
+        diff = [(i, c, s.get((i, c)), row[c - 1]) for i, row in enumerate(rows, start=2)
+                for c in range(1, 51) if s.get((i, c)) != row[c - 1]]
+        self.assertEqual(diff[:10], [])
+        self.assertEqual(rows[0][5], 3.0)          # 2084 行目までは数値
+        self.assertEqual(rows[2085 - 2][5], "002.")  # それより下は文字のまま
+
+
+class 実質引当の計算(unittest.TestCase):
+    def row(self, lot, kb, mw="0", tanw="100", ryos=None, ryow="0", jm=None, jw=None):
+        return {3: lot, 19: kb, 20: mw, 38: tanw, 88: ryos, 89: ryow, 32: jm, 33: jw}
+
+    def test_S指定と全量の2引当(self):
+        rows = [self.row("A", "全量", ryos=3.0, ryow="300", jm=3.0, jw=300.0),
+                self.row("L195B10", "S指定", mw="1", tanw="514.75", jm=2.0, jw=924.0),
+                self.row("L195B10", "全量", ryos=4.0, ryow="002059.0", jm=2.0, jw=924.0)]
+        rows[1][3] = "L195B10"
+        # 先頭ロットの次に同じロットが続く例(先頭は単独ロット A)
+        sk.check_hikmw(rows)
+        r2, r3 = rows[1], rows[2]
+        self.assertEqual((r2[28], r2[29]), (1, 515))       # CLng(514.75) = 515
+        self.assertEqual((r3[28], r3[29], r3[39]), (3, 1544, "Dec"))
+        self.assertEqual((r3[34], r3[35], r3[36], r3[37]), (1, 409, 2, 924))
+
+    def test_先頭のロットが2行で調整なしなら停止(self):
+        rows = [self.row("X", "S指定", mw="1"), self.row("X", "S指定", mw="1")]
+        with self.assertRaises(VbaRuntimeError):
+            sk.check_hikmw(rows)
+
+    def test_前に調整があれば計算しない(self):
+        rows = [self.row("X", "調整"), self.row("X", "S指定", mw="2")]
+        sk.check_hikmw(rows)
+        self.assertEqual((rows[0][100], rows[1][100], rows[1][28]), ("調整①", "調整②", 0))
+
+
+class 日付の変換(unittest.TestCase):
+    def test_月日年として読めるものだけ日付(self):
+        self.assertEqual(sk.us_cell_value("10/11/22", TODAY), dt.datetime(2022, 10, 11))
+        self.assertEqual(sk.us_cell_value("25/09/19", TODAY), "25/09/19")
+        self.assertEqual(sk.us_cell_value("  /  /  ", TODAY), "  /  /  ")
+        self.assertEqual(sk.us_cell_value("003545.0", TODAY), 3545.0)
+
+
+class 仕掛台帳(unittest.TestCase):
+    def make_db(self, folder, name, cols, rows):
+        conn = sqlite3.connect(os.path.join(folder, name))
+        conn.execute(f'CREATE TABLE "仕掛" ({", ".join(chr(34) + c + chr(34) for c in cols)})')
+        conn.executemany(f'INSERT INTO "仕掛" VALUES ({",".join("?" * len(cols))})', rows)
+        conn.commit()
+        conn.close()
+
+    def test_引当と受注とロットをつなぐ(self):
+        d1, d2, cache = tempfile.mkdtemp(), tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.make_db(d1, "SIKAHIKI.sqlite3", ["ﾛｯﾄ番号", "受注番号", "引当数量", "引当調整NO", "引当番号"],
+                     [("H573N51", "40424020", 1.0, "923", "00509118")])
+        self.make_db(d2, "SIKAODR.sqlite3", ["受注番号", "納入先名称", "取引先名称", "送り先名称", "VC_表", "VC_裏"],
+                     [("40424020", "ﾀｲﾜﾝ", "ﾆﾂｹｲ", "NAGOYA", "208PRFI", "208PRFI")])
+        self.make_db(d1, "SIKALOT.sqlite3", ["ﾛｯﾄ番号", "製造板厚", "製造板幅", "製造板丈"],
+                     [("H573N51", 10.0, 1528.0, 3053.0)])
+        cfg = sk.DbConfig([d1, d2], {"引当": "SIKAHIKI.sqlite3", "受注": "SIKAODR.sqlite3", "ロット": "SIKALOT.sqlite3"},
+                          "仕掛", sk.DEFAULT_DB_COLUMNS, cache)
+        h = sk.load_db(cfg, "hiki")
+        row = dict(zip(sk.HIKI_HEADERS, h.rows[0]))
+        self.assertEqual((row["LOT番号"], row["ｵｰﾀﾞｰ番号"], row["調整NO"], row["納入先"], row["製造板厚"]),
+                         ("H573N51", "40424020", "923", "ﾀｲﾜﾝ", 10.0))
+        o = sk.load_db(cfg, "order")
+        orow = dict(zip(sk.ORDER_HEADERS, o.rows[0]))
+        self.assertEqual((orow["ｵｰﾀﾞｰ\r\n№"], orow["VC\r\nA名称"]), ("40424020", "208PRFI"))
+        self.assertTrue(any(p["ok"] for p in sk.probe_db(cfg)))
+
+
+if __name__ == "__main__":
+    unittest.main()

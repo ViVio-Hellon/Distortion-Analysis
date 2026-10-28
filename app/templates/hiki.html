@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel" style="margin-bottom:10px">
+  <div class="row" style="align-items:center;gap:10px">
+    <h2 style="margin:0">仕掛データ</h2>
+    <span class="small muted" id="mode"></span>
+    <span class="grow"></span>
+    <button type="button" class="btn primary strong" id="btnBoth">両方を取り込む</button>
+    <button type="button" class="btn" data-kind="hiki">引当表作成</button>
+    <button type="button" class="btn" data-kind="order">オーダー更新</button>
+    <a class="btn ghost" href="/settings">読み方・参照先の設定</a>
+  </div>
+  <div class="shk-cards" id="cards"></div>
+  <p class="small muted" style="margin:6px 0 0">取り込んだ一覧はこの PC に残ります。ネットワークや当日のファイルが無いときも、前回取り込んだ一覧で引当を確かめられます。</p>
+</section>
+<section class="panel" style="margin-bottom:10px">
+  <div class="row" style="align-items:center;gap:10px">
+    <h2 style="margin:0">この帳票のロットの引当</h2>
+    <span class="small muted" id="lots"></span>
+  </div>
+  <div class="scroll" id="lotTable" style="margin-top:6px"></div>
+</section>
+<details class="panel" id="listPanel">
+  <summary><b>一覧を見る</b> <span class="small muted">(引当一覧 136 列・オーダー一覧 50 列。VBA のシートと同じ)</span></summary>
+  <div class="row" style="align-items:center;gap:8px;margin-top:8px">
+    <div class="seg" role="radiogroup" aria-label="一覧">
+      <label><input type="radio" name="listKind" value="hiki" checked><span>引当一覧</span></label>
+      <label><input type="radio" name="listKind" value="order"><span>オーダー一覧</span></label>
+    </div>
+    <input type="text" id="q" placeholder="ロットNo・オーダーNo などで絞り込み" style="flex:1">
+    <span class="small muted" id="listInfo"></span>
+    <button type="button" class="btn sm" id="prev">前へ</button>
+    <button type="button" class="btn sm" id="next">次へ</button>
+  </div>
+  <div class="scroll" id="list" style="max-height:60vh;margin-top:6px"></div>
+</details>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/hiki.js') }}?v={{ version }}"></script>{% endblock %}

@@ -1,10 +1,16 @@
-// 設定(参照先・出力先・引当DB・判定の決まり)
+// 設定(参照先・仕掛データ・出力先・判定の決まり)
 import { api, busy, el, toast, toastError } from "../app.js";
 
 let fields = [];
 
 function inputFor(f) {
   const v = f.value;
+  if (f.kind === "choice") {
+    return el("select", { "data-key": f.key }, ...f.choices.map(([val, label]) => el("option", { value: val, selected: val === v }, label)));
+  }
+  if (f.kind === "json") {
+    return el("textarea", { rows: 10, "data-key": f.key, style: "font-family:var(--f-num);font-size:12.5px" }, JSON.stringify(v, null, 2));
+  }
   if (f.kind === "dirs" || f.kind === "list") {
     return el("textarea", { rows: Math.max(2, (v || []).length + 1), "data-key": f.key }, (v || []).join("\n"));
   }
@@ -23,7 +29,24 @@ function render() {
     el("section", { class: "panel" }, el("h2", {}, g),
       ...list.map((f) => el("label", { class: "field", style: "margin-bottom:10px" },
         el("span", {}, el("b", { style: "color:var(--ink)" }, f.label), f.is_default ? el("span", { class: "small" }, "(既定値)") : ""),
-        inputFor(f), el("span", { class: "small" }, f.help))))));
+        inputFor(f), el("span", { class: "small" }, f.help))),
+      g.startsWith("仕掛データ") ? probeBox() : "")));
+}
+
+function probeBox() {
+  const out = el("div", { class: "probe", id: "probeOut" });
+  const b = el("button", { type: "button", class: "btn", onclick: (e) => busy(e.currentTarget, probe) }, "いまの参照先を確かめる(保存した設定で)");
+  return el("div", {}, b, out);
+}
+
+async function probe() {
+  const r = await api("/api/shikake/probe");
+  const li = (ok, text) => el("li", { class: ok ? "" : "red" }, `${ok ? "○" : "×"} ${text}`);
+  document.getElementById("probeOut").replaceChildren(
+    el("b", {}, "オンライン(仕掛台帳)"),
+    el("ul", {}, ...r.online.map((p) => li(p.ok, p.ok ? `${p.file}: ${p.path}(${p.rows} 行・${p.time})列: ${p.columns.join(" / ")}` : `${p.file}: ${p.error}`))),
+    el("b", {}, "オフライン(今日のテキスト)"),
+    el("ul", {}, ...r.offline.map((p) => li(p.ok, `${p.path}${p.ok ? "" : " がありません"}`))));
 }
 
 async function load() {
@@ -38,7 +61,7 @@ async function save() {
   document.querySelectorAll("[data-key]").forEach((x) => {
     const f = fields.find((ff) => ff.key === x.dataset.key);
     const raw = x.value;
-    values[f.key] = raw.trim() === "" && !["dirs", "list"].includes(f.kind) && f.kind !== "text" ? f.default : raw;
+    values[f.key] = raw.trim() === "" && !["dirs", "list", "json"].includes(f.kind) && f.kind !== "text" ? f.default : raw;
     if (["dirs", "list"].includes(f.kind) && raw.trim() === "") values[f.key] = f.default;
   });
   const r = await api("/api/settings", { method: "POST", body: { values } });
