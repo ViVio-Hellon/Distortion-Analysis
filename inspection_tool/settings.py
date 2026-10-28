@@ -39,9 +39,9 @@ FIELDS: list[dict[str, Any]] = [
     # --- 仕掛データ(引当・オーダー) ---
     {"key": "shikake_source", "default": "auto", "group": "仕掛データ(引当・オーダー)",
      "label": "仕掛データの読み方", "kind": "choice",
-     "choices": [["auto", "自動(オンラインが読めなければオフライン)"], ["online", "オンライン(仕掛台帳)"],
-                 ["offline", "オフライン(テキスト sikahik・sikaodr)"]],
-     "help": "引当表作成・オーダー更新でどちらを読むか。読んだ一覧はこの PC に残るので、あとでネットワークが無くても使えます"},
+     "choices": [["auto", "自動(オンライン時は仕掛台帳 sqlite、オフライン時はテキスト)"], ["online", "いつもオンライン(仕掛台帳)"],
+                 ["offline", "いつもオフライン(テキスト sikahik・sikaodr)"]],
+     "help": "引当表作成・オーダー更新で何を読むか。自動は仕掛台帳のフォルダに届けば仕掛台帳、届かなければその日のテキスト。読んだ一覧はこの PC に残ります"},
     {"key": "shikake_db_dir", "default": r"\\nlmsrvngy03\Read\【New】仕掛\台帳", "group": "仕掛データ(引当・オーダー)",
      "label": "オンライン: 仕掛台帳のフォルダ", "help": "SIKAHIKI・SIKAODR・SIKALOT(.sqlite3)がある場所(python-web-tools と同じ既定値)", "kind": "dir"},
     {"key": "shikake_db_dir2", "default": "", "group": "仕掛データ(引当・オーダー)",
@@ -165,9 +165,11 @@ def save(values: dict[str, Any]) -> dict[str, Any]:
     path = settings_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
+    # 既定値のままの項目は書かない(版が上がって既定値が変わったとき、新しい既定値が効くように)
+    changed = {k: v for k, v in current.items() if v != DEFAULTS.get(k)}
     with _LOCK:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(current, f, ensure_ascii=False, indent=2)
+            json.dump(changed, f, ensure_ascii=False, indent=2)
         os.replace(tmp, path)
     return current
 

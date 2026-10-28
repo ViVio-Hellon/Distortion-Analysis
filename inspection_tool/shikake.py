@@ -208,13 +208,11 @@ def _must_text(s: str) -> str:
 def check_hikmw(rows: list[dict[int, Any]]) -> None:
     """SS_CheckHIKMW(同じロットの複数引当から実質引当数量を出す)。
 
-    VBA は1行目で添字0を読ませてエラーにし、その飛び先で「1行目」の処理をする。
-    そのあとはエラーを捕まえないので、同じロットの行を前へたどって行0に着くと停止する
-    (ファイル先頭のロットが2行以上あり、途中に「調整」が無いとき)。
+    VBA は「同じロットの前の行に調整があるか」を前へたどるとき、ファイルの先頭を越えて行0を読みに行き、
+    実行時エラーで止まっていた(先頭のロットに引当が2行以上あり、調整が無いとき。引当一覧が見出しだけになる)。
+    利用者の指示で直した: 先頭の行まで来たらそこで探すのをやめる。ほかの計算は VBA のまま。
     """
     def g(r: int, col: int) -> Any:
-        if r < 1:
-            raise VbaRuntimeError(9, "インデックスが有効範囲にありません(先頭のロットに引当が2行以上あります)")
         return rows[r - 1].get(col)
 
     for r in range(1, len(rows) + 1):
@@ -239,7 +237,7 @@ def check_hikmw(rows: list[dict[int, Any]]) -> None:
             elif kb == "調整":
                 hjm = hjw = 0
             k = 1
-            while g(r - (k - 1), 3) == g(r - k, 3):
+            while r - k >= 1 and g(r - (k - 1), 3) == g(r - k, 3):
                 if cstr(g(r - k, 19)) == "調整":
                     hjm = hjw = 0
                     row[100] = "調整②"
@@ -486,22 +484,31 @@ def load_order_text(path: str, today: dt.date) -> Loaded:
 
 DB_KEYS = ("引当", "受注", "ロット")
 
-# 仕掛台帳の列 → 引当一覧・オーダー一覧の列(見出し)。python-web-tools の LOT_IMPORT_SPECS の列名
+# 仕掛台帳の列 → 引当一覧・オーダー一覧の列(見出し)。「表.列」、書式を付けるときは「表.列|000」。
+# 表: 引当=SIKAHIKI、受注=SIKAODR(受注番号でつなぐ)、ロット=SIKALOT(ﾛｯﾄ番号でつなぐ。工程ごとの行は先頭)。
+# 書式 000 は3桁にそろえる(調整NO: 台帳は "0"、テキストは "000" で、VBA は "000" を「調整なし」とする)、
+# 0 は整数の文字(引当量: テキストは Format(…,"0") した文字)。
 DEFAULT_DB_COLUMNS: dict[str, dict[str, str]] = {
     "引当一覧": {
         "引当NO": "引当.引当番号", "ｵｰﾀﾞｰ番号": "引当.受注番号", "LOT番号": "引当.ﾛｯﾄ番号",
-        "引当量": "引当.引当数量", "調整NO": "引当.引当調整NO",
-        "用途コード": "ロット.用途ｺｰﾄﾞ", "用途名": "ロット.用途名", "製造材質": "ロット.製造材質",
-        "製造調質": "ロット.製造調質", "製造板厚": "ロット.製造板厚", "製造板幅": "ロット.製造板幅",
-        "製造板丈": "ロット.製造板丈", "ｵｰﾀﾞｰ板厚": "ロット.ｵｰﾀﾞｰ板厚", "ｵｰﾀﾞｰ板巾": "ロット.ｵｰﾀﾞｰ板幅",
-        "ｵｰﾀﾞｰ板丈": "ロット.ｵｰﾀﾞｰ板丈",
-        "得意先": "受注.取引先名称", "納入先": "受注.納入先名称", "送り先": "受注.送り先名称",
+        "検査番号": "引当.検査番号", "鋳造番号": "ロット.鋳造番号",
+        "用途コード": "受注.用途ｺｰﾄﾞ", "用途名": "受注.用途名", "ｵｰﾀﾞｰ材質": "受注.受注材質",
+        "ｵｰﾀﾞｰ調質": "受注.受注調質", "ｵｰﾀﾞｰ板厚": "受注.受注板厚", "ｵｰﾀﾞｰ板巾": "受注.受注板幅",
+        "ｵｰﾀﾞｰ板丈": "受注.受注板丈", "営業納期": "受注.営業納期",
+        "引当量": "引当.引当数量|0", "調整NO": "引当.引当調整NO|000", "製品単重": "受注.製品単重",
+        "H引当ﾌｧｲﾙ登録日": "引当.引当ﾌｧｲﾙ登録年月日時分秒",
+        "製造材質": "ロット.製造材質", "製造調質": "ロット.製造調質", "製造板厚": "ロット.製造板厚",
+        "製造板幅": "ロット.製造板幅", "製造板丈": "ロット.製造板丈", "表面": "ロット.表面", "表面加工": "ロット.表面加工",
+        "得意先": "引当.受注_取引先名称", "納入先": "引当.受注_納入先名称", "送り先": "受注.送り先名称",
     },
     "オーダー一覧": {
-        "ｵｰﾀﾞｰ\r\n№": "受注.受注番号", "VC\r\nA名称": "受注.VC_表", "VC\r\nB名称": "受注.VC_裏",
+        "ｵｰﾀﾞｰ\r\n№": "受注.受注番号", "用途\r\nコード": "受注.用途ｺｰﾄﾞ", "用途名": "受注.用途名",
+        "ｵｰﾀﾞｰ\r\n材質": "受注.受注材質", "ｵｰﾀﾞｰ\r\n調質": "受注.受注調質", "ｵｰﾀﾞｰ\r\n板厚": "受注.受注板厚",
+        "ｵｰﾀﾞｰ\r\n板幅": "受注.受注板幅", "ｵｰﾀﾞｰ\r\n板丈": "受注.受注板丈",
+        "VC\r\nA名称": "受注.VC_表", "VC\r\nB名称": "受注.VC_裏", "合紙": "受注.合紙", "コメント": "受注.納送用ｺﾒﾝﾄ",
         "梱包\r\n仕様書": "受注.包装仕様NO", "取引先": "受注.取引先名称", "納入先": "受注.納入先名称",
-        "送り先": "受注.送り先名称", "輸出国": "受注.EX_輸出区分", "梱包\r\n単位重量": "受注.梱包単位_重量",
-        "梱包\r\n単位枚数": "受注.梱包単位_枚数",
+        "送り先": "受注.送り先名称", "梱包\r\n単位重量": "受注.梱包単位_重量", "梱包\r\n単位枚数": "受注.梱包単位_枚数",
+        "制限総高さ": "受注.梱包単位_形態制限_総高さ", "輸出国": "受注.梱包単位_梱包形状_輸出先国名",
     },
 }
 
@@ -515,6 +522,22 @@ class DbConfig:
     cache_dir: str
 
 
+REACH_TIMEOUT = 5.0     # 共有フォルダに届かないとき(オフライン)に長く待たない
+
+
+def _isfile(path: str, timeout: float = REACH_TIMEOUT) -> bool:
+    """共有フォルダのファイルがあるか。ネットワークが切れていると Windows は数十秒待つので、時間を区切る。"""
+    import concurrent.futures as cf
+    ex = cf.ThreadPoolExecutor(max_workers=1)
+    fut = ex.submit(os.path.isfile, path)
+    try:
+        return bool(fut.result(timeout=timeout))
+    except cf.TimeoutError:
+        return False
+    finally:
+        ex.shutdown(wait=False)
+
+
 def find_db(cfg: DbConfig, key: str) -> Optional[str]:
     """1つ目のフォルダ → 2つ目のフォルダの順に探す。"""
     name = cfg.files.get(key, "")
@@ -523,7 +546,7 @@ def find_db(cfg: DbConfig, key: str) -> Optional[str]:
     for d in cfg.dirs:
         if d:
             p = os.path.join(d, name)
-            if os.path.isfile(p):
+            if _isfile(p):
                 return p
     return None
 
@@ -560,6 +583,12 @@ def _copy_local(path: str, cache_dir: str) -> str:
 
 
 def read_db_table(path: str, table: str, cache_dir: str) -> tuple[list[str], list[dict[str, Any]]]:
+    cols, rows, _made = read_db(path, table, cache_dir)
+    return cols, rows
+
+
+def read_db(path: str, table: str, cache_dir: str) -> tuple[list[str], list[dict[str, Any]], str]:
+    """表を読む。3つ目は台帳の作成日時(表「_更新情報」の 作成日時。無ければ "")。"""
     local = _copy_local(path, cache_dir)
     conn = sqlite3.connect(f"file:{local}?mode=ro", uri=True)
     conn.text_factory = _decode
@@ -568,9 +597,15 @@ def read_db_table(path: str, table: str, cache_dir: str) -> tuple[list[str], lis
         cur = conn.execute(f'SELECT * FROM "{table.replace(chr(34), chr(34) * 2)}"')
         cols = [d[0] for d in cur.description]
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        made = ""
+        try:
+            r = conn.execute('SELECT "値" FROM "_更新情報" WHERE "項目"=?', ("作成日時",)).fetchone()
+            made = str(r[0]).replace("T", " ") if r else ""
+        except sqlite3.Error:
+            pass
     finally:
         conn.close()
-    return cols, rows
+    return cols, rows, made
 
 
 def _key(v: Any) -> str:
@@ -581,23 +616,38 @@ def _key(v: Any) -> str:
     return str(v).strip()
 
 
-def _db_value(v: Any) -> Any:
+_ISO_DT = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$")
+
+
+def _db_value(v: Any, fmt: str, cell_fmt: str, today: dt.date) -> Any:
+    """台帳の値 → 一覧のセルの値(テキストから作った一覧と同じ形にそろえる)。"""
     if v is None:
         return None
     if isinstance(v, (bytes, bytearray)):
-        return _decode(bytes(v))
-    if isinstance(v, str):
-        return v.strip(" ")
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+        v = _decode(bytes(v))
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        v = vc.vba_str_num(float(v))
+    s = str(v).strip(" ")
+    if fmt == "000":
+        s = s.zfill(3) if s.isdigit() else s
+    elif fmt == "0":
+        s = vc.format_fixed(s, 0)
+    m = _ISO_DT.match(s)
+    if m and cell_fmt == DATE_FMT:
+        y, mo, d, hh, mi, ss = m.groups()
+        return dt.datetime(int(y), int(mo), int(d), int(hh or 0), int(mi or 0), int(ss or 0))
+    return to_cell(s, cell_fmt, today)
 
 
-def _split(spec: str) -> tuple[str, str]:
-    t, _, c = spec.partition(".")
-    return t.strip(), c.strip()
+def _split(spec: str) -> tuple[str, str, str]:
+    t, _, rest = spec.partition(".")
+    c, _, f = rest.partition("|")
+    return t.strip(), c.strip(), f.strip()
 
 
-def load_db(cfg: DbConfig, kind: str) -> Loaded:
+def load_db(cfg: DbConfig, kind: str, today: Optional[dt.date] = None) -> Loaded:
     """仕掛台帳から引当一覧(kind=hiki)・オーダー一覧(kind=order)と同じ列の表を作る。"""
+    today = today or dt.date.today()
     paths = {k: find_db(cfg, k) for k in DB_KEYS}
     need = {"hiki": ("引当", "受注", "ロット"), "order": ("受注",)}[kind]
     missing = [cfg.files.get(k, k) for k in need[:1] if not paths[k]]
@@ -605,15 +655,19 @@ def load_db(cfg: DbConfig, kind: str) -> Loaded:
         raise FileNotFoundError("、".join(missing))
     tables: dict[str, tuple[list[str], list[dict[str, Any]]]] = {}
     notes: list[str] = []
+    made = ""
     for k in need:
         if paths[k]:
-            tables[k] = read_db_table(paths[k], cfg.table, cfg.cache_dir)
+            cols, data, when = read_db(paths[k], cfg.table, cfg.cache_dir)
+            tables[k] = (cols, data)
+            if k == need[0]:
+                made = when
         else:
             notes.append(f"{cfg.files.get(k)} が見つからないため、その列は空です")
     mapping = cfg.columns.get("引当一覧" if kind == "hiki" else "オーダー一覧", {})
     headers = HIKI_HEADERS if kind == "hiki" else ORDER_HEADERS
     for head, spec in mapping.items():
-        t, col = _split(spec)
+        t, col, _f = _split(spec)
         if t in tables and col not in tables[t][0]:
             notes.append(f"{t}の列「{col}」がありません(「{head.replace(chr(13) + chr(10), '')}」は空)")
     idx = {}
@@ -635,12 +689,17 @@ def load_db(cfg: DbConfig, kind: str) -> Loaded:
         for head, spec in mapping.items():
             if head not in headers:
                 continue
-            t, col = _split(spec)
-            row[headers.index(head)] = _db_value(related.get(t, {}).get(col))
+            t, col, fmt = _split(spec)
+            j = headers.index(head)
+            cell_fmt = HIKI_COLS[j][1] if kind == "hiki" else ORDER_FORMAT[str(ORDER_COLS[j][2])[-1]]
+            row[j] = _db_value(related.get(t, {}).get(col), fmt, cell_fmt, today)
         rows.append(row)
     p = paths["引当" if kind == "hiki" else "受注"]
-    notes.append("仕掛台帳には実質引当の計算に使う項目が無いため、計算の列は空です。" if kind == "hiki" else "")
-    return Loaded(kind, "db", p or "", _file_time(p) if p else "", headers, rows, [n for n in notes if n])
+    if kind == "hiki":
+        notes.append("仕掛台帳には引当区分・単重などが無いため、実質引当の計算の列は空です"
+                     "(表題・積合せ票には使いません)。")
+    when = f"台帳の作成 {made}" if made else (_file_time(p) if p else "")
+    return Loaded(kind, "db", p or "", when, headers, rows, [n for n in notes if n])
 
 
 def probe_db(cfg: DbConfig) -> list[dict[str, Any]]:
@@ -651,8 +710,8 @@ def probe_db(cfg: DbConfig) -> list[dict[str, Any]]:
         item: dict[str, Any] = {"key": k, "file": cfg.files.get(k, ""), "path": p or "", "ok": False}
         if p:
             try:
-                cols, rows = read_db_table(p, cfg.table, cfg.cache_dir)
-                item.update(ok=True, rows=len(rows), columns=cols, time=_file_time(p))
+                cols, rows, made = read_db(p, cfg.table, cfg.cache_dir)
+                item.update(ok=True, rows=len(rows), columns=cols, time=made or _file_time(p))
             except (OSError, sqlite3.Error) as e:
                 item["error"] = str(e)
         else:

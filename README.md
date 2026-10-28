@@ -22,10 +22,11 @@ AIMライン「厚板校正・データ.xlsm」（VBA）を python-web-tools へ
   - 仕掛データ（引当・オーダー）… 設定の「仕掛データの読み方」で選ぶ
     - オンライン: 仕掛台帳 SIKAHIKI・SIKAODR・SIKALOT（.sqlite3、既定 `\\nlmsrvngy03\Read\【New】仕掛\台帳`。python-web-tools と同じく手元に写してから読む）
     - オフライン: その日のテキスト `sikahik<yyyymmdd>.txt`・`sikaodr<yyyymmdd>.txt`（既定 `C:\Users\NLM\Desktop`。VBA と同じ読み方）
-    - 自動（既定）: オンラインが読めなければオフライン
+    - 自動（既定）: オンライン時は仕掛台帳（sqlite）、オフライン時はテキストで更新。どちらのときも NAS には繋がる前提
   - 取り込んだ引当一覧・オーダー一覧は PC の DB に残るので、取り込んだあとはネットワークが無くても使える。
 
 ## 移植しない機能（利用者の指示）
 
 - 梱包実績日報（C:\実績日報表.xlsx）
 - 日報・引継ぎ用（日報の重量計算を含む）
+- 重量計算（UserForm5。梱包枚数指定フォームから開く外装単位の計算）

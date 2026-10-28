@@ -131,8 +131,15 @@ class 実質引当の計算(unittest.TestCase):
         self.assertEqual((r3[28], r3[29], r3[39]), (3, 1544, "Dec"))
         self.assertEqual((r3[34], r3[35], r3[36], r3[37]), (1, 409, 2, 924))
 
-    def test_先頭のロットが2行で調整なしなら停止(self):
-        rows = [self.row("X", "S指定", mw="1"), self.row("X", "S指定", mw="1")]
+    def test_先頭のロットが2行でも止まらない(self):
+        """VBA は先頭を越えて行0を読みに行き止まっていた(利用者の指示で修正)。"""
+        rows = [self.row("X", "S指定", mw="1", jw=1000.0), self.row("X", "S指定", mw="2", jw=1000.0)]
+        sk.check_hikmw(rows)
+        self.assertEqual((rows[1][28], rows[1][29], rows[1][30], rows[1][31]), (2, 200, 3, 300))
+        self.assertNotIn(100, rows[1])
+
+    def test_数値でない引当量は止まる(self):
+        rows = [self.row("X", "S指定", mw="")]
         with self.assertRaises(VbaRuntimeError):
             sk.check_hikmw(rows)
 
@@ -160,18 +167,31 @@ class 仕掛台帳(unittest.TestCase):
 
     def test_引当と受注とロットをつなぐ(self):
         d1, d2, cache = tempfile.mkdtemp(), tempfile.mkdtemp(), tempfile.mkdtemp()
-        self.make_db(d1, "SIKAHIKI.sqlite3", ["ﾛｯﾄ番号", "受注番号", "引当数量", "引当調整NO", "引当番号"],
-                     [("H573N51", "40424020", 1.0, "923", "00509118")])
-        self.make_db(d2, "SIKAODR.sqlite3", ["受注番号", "納入先名称", "取引先名称", "送り先名称", "VC_表", "VC_裏"],
-                     [("40424020", "ﾀｲﾜﾝ", "ﾆﾂｹｲ", "NAGOYA", "208PRFI", "208PRFI")])
-        self.make_db(d1, "SIKALOT.sqlite3", ["ﾛｯﾄ番号", "製造板厚", "製造板幅", "製造板丈"],
-                     [("H573N51", 10.0, 1528.0, 3053.0)])
+        # 実際の仕掛台帳と同じ列名(値はすべて文字)
+        self.make_db(d1, "SIKAHIKI.sqlite3", ["ﾛｯﾄ番号", "引当番号", "検査番号", "受注番号", "受注_納入先名称",
+                                              "受注_取引先名称", "引当数量", "引当調整NO", "引当ﾌｧｲﾙ登録年月日時分秒"],
+                     [("H573N51", "00509118", "N050395", "40424020", "ﾀｲﾜﾝ", "ﾆﾂｹｲ", "1.0", "0", "2026-09-27 06:03:56"),
+                      ("H573N51", "00509119", "N050395", "40424021", "ﾀｲﾜﾝ", "ﾆﾂｹｲ", "0.0", "923", "")])
+        self.make_db(d2, "SIKAODR.sqlite3", ["受注番号", "送り先名称", "VC_表", "VC_裏", "営業納期"],
+                     [("40424020", "NAGOYA", "208PRFI", "208PRFI", "2026-09-30 00:00:00")])
+        self.make_db(d1, "SIKALOT.sqlite3", ["ﾛｯﾄ番号", "製造板厚", "製造板幅", "製造板丈", "鋳造番号"],
+                     [("H573N51", "10", "1528", "3053", "S69720D"), ("H573N51", "10", "1528", "3053", "S69720D")])
+        conn = sqlite3.connect(os.path.join(d1, "SIKAHIKI.sqlite3"))
+        conn.execute('CREATE TABLE "_更新情報" ("項目", "値")')
+        conn.execute('INSERT INTO "_更新情報" VALUES (?, ?)', ("作成日時", "2026-10-05T13:45:17"))
+        conn.commit()
+        conn.close()
         cfg = sk.DbConfig([d1, d2], {"引当": "SIKAHIKI.sqlite3", "受注": "SIKAODR.sqlite3", "ロット": "SIKALOT.sqlite3"},
                           "仕掛", sk.DEFAULT_DB_COLUMNS, cache)
         h = sk.load_db(cfg, "hiki")
+        self.assertEqual(h.file_time, "台帳の作成 2026-10-05 13:45:17")
         row = dict(zip(sk.HIKI_HEADERS, h.rows[0]))
-        self.assertEqual((row["LOT番号"], row["ｵｰﾀﾞｰ番号"], row["調整NO"], row["納入先"], row["製造板厚"]),
-                         ("H573N51", "40424020", "923", "ﾀｲﾜﾝ", 10.0))
+        self.assertEqual((row["LOT番号"], row["ｵｰﾀﾞｰ番号"], row["検査番号"], row["調整NO"], row["引当量"], row["納入先"],
+                          row["得意先"], row["送り先"], row["製造板厚"], row["鋳造番号"]),
+                         ("H573N51", "40424020", "N050395", "000", "1", "ﾀｲﾜﾝ", "ﾆﾂｹｲ", "NAGOYA", 10.0, "S69720D"))
+        self.assertEqual(row["営業納期"], dt.datetime(2026, 9, 30))
+        self.assertEqual(row["H引当ﾌｧｲﾙ登録日"], dt.datetime(2026, 9, 27, 6, 3, 56))
+        self.assertEqual(dict(zip(sk.HIKI_HEADERS, h.rows[1]))["調整NO"], "923")
         o = sk.load_db(cfg, "order")
         orow = dict(zip(sk.ORDER_HEADERS, o.rows[0]))
         self.assertEqual((orow["ｵｰﾀﾞｰ\r\n№"], orow["VC\r\nA名称"]), ("40424020", "208PRFI"))

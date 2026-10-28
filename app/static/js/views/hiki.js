@@ -1,7 +1,7 @@
 // 引当・積合せ(仕掛データの取り込みと、帳票のロットの引当)
 import { api, busy, el, refreshSteps, toast, toastError } from "../app.js";
 
-const MODE = { auto: "読み方: 自動(オンライン → だめならオフライン)", online: "読み方: オンライン(仕掛台帳)", offline: "読み方: オフライン(テキスト)" };
+const MODE = { auto: "読み方: 自動(オンライン時は仕掛台帳 sqlite・オフライン時はテキスト)", online: "読み方: いつもオンライン(仕掛台帳)", offline: "読み方: いつもオフライン(テキスト)" };
 let offset = 0;
 const LIMIT = 200;
 

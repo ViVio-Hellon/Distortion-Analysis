@@ -178,6 +178,8 @@ def _size(t: Any, w: Any, l: Any) -> str:
     """`Format$(製造板厚,"0.0") & "×" & Format$(製造板幅,"0") & "×" & Format$(製造板丈,"0")`"""
     from . import vba_compat as vc
     from .sheet_model import cstr
+    if all(v in (None, "") for v in (t, w, l)):
+        return ""   # 画面の表示用: ロットの寸法が仕掛台帳に無い(表題へ書くときは VBA どおり「××」)
     return vc.format_fixed(cstr(t), 1) + "×" + vc.format_fixed(cstr(w), 0) + "×" + vc.format_fixed(cstr(l), 0)
 
 
