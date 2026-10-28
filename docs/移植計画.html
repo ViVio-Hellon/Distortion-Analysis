@@ -1,0 +1,584 @@
+<title>厚板校正・データ 移植計画</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 検査成績書のような左寄せ一段組 + 広い画面では左に目次。色はVBAの定盤カラースケール(青→白→赤)から取る */
+:root{
+  --bg:#f5f7f9; --paper:#ffffff; --ink:#1d2733; --muted:#5b6876; --line:#d6dde5; --soft:#eaf0f6;
+  --accent:#2f5f9e; --accent-ink:#ffffff; --cold:#5a8ac6; --mid:#fcfdff; --hot:#f8696b;
+  --ok:#2f7d4f; --ok-bg:#e3f2e8; --warn:#8a5a00; --warn-bg:#fdf1d6; --bad:#a3262a; --bad-bg:#fbe3e3; --info-bg:#e6eef8;
+  --f-body:"BIZ UDPGothic","Hiragino Sans","Meiryo",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono","BIZ UDGothic","Consolas",monospace;
+  --s1:.75rem; --s2:.875rem; --s3:1rem; --s4:1.2rem; --s5:1.5rem; --s6:2rem;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171d; --paper:#1a2129; --ink:#e3e9ef; --muted:#9aa8b6; --line:#2e3944; --soft:#222b35;
+  --accent:#7fa8de; --accent-ink:#0d1720; --cold:#5a8ac6; --mid:#e9eef4; --hot:#f07a7c;
+  --ok:#7fcf9c; --ok-bg:#183323; --warn:#e8bf6a; --warn-bg:#3a2d10; --bad:#f19a9c; --bad-bg:#3d1b1c; --info-bg:#1d2a3a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171d; --paper:#1a2129; --ink:#e3e9ef; --muted:#9aa8b6; --line:#2e3944; --soft:#222b35;
+  --accent:#7fa8de; --accent-ink:#0d1720; --cold:#5a8ac6; --mid:#e9eef4; --hot:#f07a7c;
+  --ok:#7fcf9c; --ok-bg:#183323; --warn:#e8bf6a; --warn-bg:#3a2d10; --bad:#f19a9c; --bad-bg:#3d1b1c; --info-bg:#1d2a3a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.75;margin:0}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s6);max-width:1240px;margin:0 auto;padding-block:var(--s5) 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (min-width:1080px){.wrap{grid-template-columns:230px minmax(0,1fr)}}
+nav.toc{font-size:13px;line-height:1.6}
+@media (min-width:1080px){nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);align-self:start;max-height:calc(100vh - 32px);overflow:auto}}
+nav.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:4px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--soft);color:var(--ink);outline:none}
+nav.toc .tt{font-weight:700;color:var(--ink);margin-bottom:6px;letter-spacing:.04em}
+main{min-width:0;display:grid;gap:var(--s6)}
+header.top{display:grid;gap:var(--s3)}
+.eyebrow{font-size:var(--s1);letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+h1{font-size:clamp(1.6rem,3.2vw,2.3rem);line-height:1.3;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:var(--s5);margin:0 0 var(--s3);text-wrap:balance;padding-bottom:6px;border-bottom:2px solid var(--line)}
+h3{font-size:var(--s4);margin:var(--s4) 0 var(--s2);text-wrap:balance}
+h4{font-size:var(--s3);margin:var(--s3) 0 6px}
+p{margin:0 0 var(--s2);max-width:72ch}
+section{min-width:0}
+.scale{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--cold),var(--mid) 50%,var(--hot));border:1px solid var(--line)}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper);white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.pill.info{background:var(--info-bg);color:var(--accent);border-color:transparent}
+.lead{font-size:1.05rem;max-width:75ch}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:var(--s4)}
+.grid2{display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.grid3{display:grid;gap:var(--s3);grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.55}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:700;white-space:nowrap;position:sticky;top:0}
+tr:last-child td{border-bottom:none}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+code,.mono{font-family:var(--f-mono);font-size:.88em}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;word-break:break-word}
+.tag{font-size:12px;padding:1px 7px;border-radius:4px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.tag.new{background:var(--info-bg);color:var(--accent)}
+.tag.reuse{background:var(--ok-bg);color:var(--ok)}
+.tag.ask{background:var(--warn-bg);color:var(--warn)}
+.tag.bug{background:var(--bad-bg);color:var(--bad)}
+ul,ol{margin:0 0 var(--s2);padding-left:1.4em;max-width:78ch}
+li{margin:2px 0}
+.decide{display:grid;gap:var(--s3)}
+.q{border-left:4px solid var(--warn);background:var(--paper);border-radius:0 8px 8px 0;padding:var(--s3) var(--s4);border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.q b.n{color:var(--warn);font-family:var(--f-mono);margin-right:6px}
+.q .rec{margin-top:6px;font-size:14px;color:var(--muted)}
+.q .rec b{color:var(--ink)}
+.flow{display:grid;gap:10px}
+.flowrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;align-items:stretch}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:13.5px;min-width:0}
+.box h5{margin:0 0 4px;font-size:13px;color:var(--muted);letter-spacing:.05em}
+.box.in{border-top:3px solid var(--cold)} .box.proc{border-top:3px solid var(--accent)} .box.out{border-top:3px solid var(--hot)}
+.arrow{text-align:center;color:var(--muted);font-size:13px}
+.heat{display:grid;grid-template-columns:minmax(0,auto) 1fr;gap:var(--s4);align-items:start}
+@media (max-width:720px){.heat{grid-template-columns:1fr}}
+canvas#hm{width:100%;max-width:300px;aspect-ratio:21/41;border:1px solid var(--line);border-radius:4px;image-rendering:pixelated;display:block}
+.small{font-size:13px;color:var(--muted)}
+details{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+details+details{margin-top:8px}
+summary{cursor:pointer;font-weight:700}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.steps{counter-reset:st;list-style:none;padding:0;display:grid;gap:10px;max-width:none}
+.steps li{counter-increment:st;display:grid;grid-template-columns:2.2rem 1fr;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.steps li::before{content:counter(st);font-family:var(--f-mono);font-weight:500;color:var(--accent-ink);background:var(--accent);border-radius:50%;width:1.8rem;height:1.8rem;display:grid;place-items:center;font-size:13px}
+.steps li.done::before{background:var(--ok)}
+.steps li.wait{opacity:.92}
+a{color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){nav.toc a{transition:background .15s}}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="目次">
+  <div class="tt">目次</div>
+  <ol>
+    <li><a href="#summary">結論と確認事項</a></li>
+    <li><a href="#what">このVBAは何をしているか</a></li>
+    <li><a href="#flow">業務フロー</a></li>
+    <li><a href="#structure">VBAの構造</a></li>
+    <li><a href="#inputs">入力データ</a></li>
+    <li><a href="#rules">判定ロジック・業務ルール</a></li>
+    <li><a href="#outputs">出力・印刷</a></li>
+    <li><a href="#aim">引当・オーダー・積合せ票</a></li>
+    <li><a href="#pwt">python-web-tools 調査</a></li>
+    <li><a href="#mapping">機能対応表</a></li>
+    <li><a href="#db">DB・運用設計</a></li>
+    <li><a href="#viewer">板歪可視化の組み込み</a></li>
+    <li><a href="#verify">検証計画</a></li>
+    <li><a href="#unknown">不明点・不足資料</a></li>
+    <li><a href="#steps">進め方</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">VBA → python-web-tools 移植 ／ 解析報告と移植計画</div>
+  <h1>厚板校正・データ（AIMライン）移植計画</h1>
+  <div class="scale" aria-hidden="true"></div>
+  <div class="status">
+    <span class="pill ok">VBA解析 完了（約11,000行・41モジュール）</span>
+    <span class="pill ok">python-web-tools 調査 完了</span>
+    <span class="pill ok">板歪可視化アプリ 調査 完了</span>
+    <span class="pill warn">実装は未着手：方針の確認待ち</span>
+  </div>
+  <p class="lead">対象ブック <code>厚板校正・データ.xlsm</code> は、AIMライン（厚板の自動検査装置）がNASに出す検査CSVを読み、<b>歪・板厚の解析</b>、<b>測定機の校正記録</b>、<b>ロット検査実績（帳票）と日報類</b>、<b>引当・積合せ票・表題</b>までを1冊で行う現場ツールです。ここに解析結果と移植方針をまとめました。下の「確認事項」にお答えいただいてから実装に入ります。</p>
+</header>
+
+<!-- ============ 結論 ============ -->
+<section id="summary">
+  <h2>結論と確認事項</h2>
+  <div class="grid2">
+    <div class="panel">
+      <h4 style="margin-top:0">わかったこと</h4>
+      <ul>
+        <li><b>Access（.accdb）は使っていません。</b>データ源はNAS上のCSV（検査機出力）とAIM仕掛・オーダーのテキスト、保存先はブック内のシートです。</li>
+        <li>python-web-tools には検査系の機能がありません（歪・定盤・板厚・校正・公差・日報は0件）。<b>流用できるのは基盤</b>（画面の枠、印刷、ローカルSQLite、共有ファイル同期、ログ、設定、長時間放置対策、マスタ編集）と<b>仕掛台帳（ロット・引当・受注）</b>です。</li>
+        <li>VBAには<b>結果に影響する癖やバグ</b>が多数あります（例：作業時間がSingle型で約5.6分刻み、校正判定の列参照ミス、直区分の退行）。既定は「VBAと同じ結果を再現」とし、直すかどうかを一覧でご判断いただきます。</li>
+        <li>板歪可視化アプリは<b>CDN依存で、そのままではオフラインで動きません</b>。ライブラリをローカル同梱し、ダウンロード系の機能を外して組み込みます。</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4 style="margin-top:0">移植方針（推奨）</h4>
+      <ul>
+        <li>python-web-tools に<b>「検査・校正」系の画面群を新設</b>し、既存の画面枠・印刷・DB・同期・ログを使います。</li>
+        <li>業務ロジックはFlaskに依存しない標準ライブラリだけのパッケージに置き、<b>VBAと突合するテスト</b>を先に作ります。</li>
+        <li>VBAの「セル操作」は<b>データ構造＋HTML表示</b>に、「シート出力・PrintOut」は<b>ブラウザ印刷用のA4ページ</b>に、「ブック内の保存データ」は<b>SQLite</b>に置き換えます。ファイルのダウンロードは使いません。</li>
+        <li>ロット・板の選択は<b>フォルダ番号＋ロットNoで照合</b>し、VBAの「一覧作成後にDIRINFO2が更新されると別フォルダを参照する」危険をなくします（結果は同じ、取り違えだけ防ぐ）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>確認していただきたいこと</h3>
+  <div class="decide">
+    <div class="q"><b class="n">Q1</b><b>実装をどこに置くか。</b>このセッションで書き込めるのは <code>Distortion-Analysis</code> だけで、<code>python-web-tools</code> は読み取りのみです。
+      <div class="rec">推奨：<b>まず Distortion-Analysis で業務ロジックとVBA突合テストを作り、画面は python-web-tools の作法（packaging_tool / presenters / routes / templates / views）と同じ形で用意</b>。統合の段階で python-web-tools への書き込み許可をいただき、新しい画面群として登録します。</div></div>
+    <div class="q"><b class="n">Q2</b><b>AIMラインPCで Flask・waitress が使えるか。</b>python-web-tools は Flask と waitress（pip導入）が前提で、「Python側に追加ライブラリを入れられない」という制約と食い違います。
+      <div class="rec">推奨：既に動いているPCならそのまま。入れられない場合は、既存の <code>vendor/accdb_converter/_libs</code> と同じ方法で<b>純Pythonのライブラリをフォルダ同梱</b>（pip不要）する案があります。</div></div>
+    <div class="q"><b class="n">Q3</b><b>VBAのバグ・癖を再現するか直すか。</b>69件以上を<a href="#unknown">不明点</a>に列挙しました。業務結果に影響するもの（★）だけでも判断が要ります。
+      <div class="rec">推奨：<b>既定は再現</b>（VBAと同じ結果で並行稼働・突合できるように）。各項目に「VBA互換／修正」の切替を持たせ、承認されたものだけ修正に切り替えます。</div></div>
+    <div class="q"><b class="n">Q4</b><b>使うPCは1台か複数か。</b>校正記録・GOT補正値・変更履歴（2013年〜約1,690件）は、今はAIMのPCのブック内だけにあります。
+      <div class="rec">推奨：<b>AIMのPCのローカルSQLiteを正本</b>にし、NASへは既存の「送信待ち（outbox）方式」で書き戻し＋月次の校正記録ファイル保存（VBAの履歴保存と同じ場所）。共有フォルダ上のSQLiteを複数PCが直接書く運用は採りません（理由は<a href="#db">DB・運用設計</a>）。</div></div>
+    <div class="q"><b class="n">Q5</b><b>Excelファイルの出力・テンプレートをどうするか。</b>VBAは校正記録を <code>C:\校正履歴\yyyy.mm\yyyymm校正記録.xlsx</code> とNASへ保存し、梱包実績日報は <code>C:\実績日報表.xlsx</code> をテンプレートに使います。
+      <div class="rec">推奨：保存先は同じフォルダに残し、形式は「標準ライブラリで書けるxlsx」で出力（追加ライブラリなし）。テンプレート <code>C:\実績日報表.xlsx</code> の実物をご提供ください。</div></div>
+    <div class="q"><b class="n">Q6</b><b>引当・オーダーのデータ源。</b>VBAはホストの固定長テキスト（sikahik / sikaodr）を当日分だけ読みます。python-web-tools は同じホストデータを SIKAHIKI / SIKAODR.sqlite3 として読んでいます。
+      <div class="rec">推奨：<b>sqlite3 側に必要な列があれば、それを使う</b>（共有ファイルの安全な読み方・更新検知がそのまま使える）。列が足りない場合や、テキストにしか無い情報がある場合はテキスト読み取りを作ります。実ファイル数件の確認が必要です。</div></div>
+  </div>
+</section>
+
+<!-- ============ 何をしているか ============ -->
+<section id="what">
+  <h2>このVBAは何をしているか</h2>
+  <p>AIMラインは、アルミ合金の厚板（材質 52S, F52S, 995, 17S, U74S, NP56, 61S など、比重 2.65〜2.78）を1枚ずつ測定し、ロットごとに <code>\\NLM-LANDISK\disk1\Data\&lt;000〜199&gt;\</code> へ結果を書き出します（200フォルダのリングバッファ）。このブックはそれを読み、次の5つの業務をまとめて行います。</p>
+  <div class="flow" role="img" aria-label="入力から出力までの全体像">
+    <div class="flowrow">
+      <div class="box in"><h5>入力（NAS）</h5>DIRINFO2.csv（ロット一覧）<br>LOTINFO.csv（ロット属性）<br>ITAINFO.csv（板ごとの測定値と判定 H/M/N）<br>P0nn\JYOUBAN.csv（寸法・反り・歪 41×21点）<br>P0nn\ITAATSU.csv（板厚 3×3点）</div>
+      <div class="box in"><h5>入力（その他）</h5>KOUSEI\当日フォルダ（校正値）<br>Hizumi\DebugHizumiHosei*.csv（定盤ゼロ点 80×42）<br>AIM仕掛・オーダーのテキスト<br>C:\実績日報表.xlsx（テンプレート）<br>高精度公差.xlsx（目視チェックシート）</div>
+      <div class="box in"><h5>ブック内の保存データ</h5>板厚補正値（GOT設定値7点）<br>変更履歴（2013年〜）<br>校正記録（月×31日）<br>引当一覧・オーダー一覧</div>
+    </div>
+    <div class="arrow">▼ 処理（メインフォーム UserForm1 の各タブ）</div>
+    <div class="flowrow">
+      <div class="box proc"><h5>① 歪・板厚の解析</h5>板1枚の定盤歪グリッドの統計・幅反り/丈反り・3Dグラフ、板厚3×3の平均/最大/最小</div>
+      <div class="box proc"><h5>② 測定機の校正</h5>テスト材で寸法・レーザーを判定し校正記録へ。GOT（測定機タッチパネル）の板厚補正値を算出・反映・履歴化</div>
+      <div class="box proc"><h5>③ ロット検査実績</h5>「帳票（AIM実績）」作成、判定の集計・公差外マーク・ロットNo変換・並び替え・梱包振り分け</div>
+      <div class="box proc"><h5>④ 日報類</h5>AIM日報、梱包実績日報、引継ぎ用、重量計算</div>
+      <div class="box proc"><h5>⑤ 引当・積合せ</h5>引当一覧・オーダー一覧の作成、積合せ票・表題の発行</div>
+    </div>
+    <div class="arrow">▼ 出力</div>
+    <div class="flowrow">
+      <div class="box out"><h5>画面・印刷</h5>HIZUMI/ITAATSU、帳票、日報、梱包実績日報、引継ぎ用、積合せ票、表題、定盤ゼロ点（いずれもシート作成→作業者が印刷）</div>
+      <div class="box out"><h5>ファイル</h5>校正記録の月次xlsx（C:\校正履歴 と NAS）、ブックの上書き保存（補正値反映時）</div>
+    </div>
+  </div>
+
+  <h3>実データで見る定盤歪（サンプル P001）</h3>
+  <div class="heat">
+    <canvas id="hm" width="21" height="41" aria-label="サンプル板P001の41×21点の定盤歪ヒートマップ"></canvas>
+    <div>
+      <p>VBAの「歪解析」と同じ配置（左上が X=−759, Y=1521.2）と同じ3色スケール（最小＝青 / 50%点＝白 / 最大＝赤）で描いています。</p>
+      <dl class="kv" id="hmstats"></dl>
+      <p class="small">幅反り・丈反りは、CSV内の HABASORI / TAKESORI の先頭値（検査機の計算値）と一致することを確認済みです。グリッドの読み方が正しい裏付けになります。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 業務フロー ============ -->
+<section id="flow">
+  <h2>業務フロー</h2>
+  <div class="grid2">
+    <div class="panel"><h4 style="margin-top:0">A. 板データの確認（随時）</h4>
+      <ol><li>ロット選択（DIRINFO2を日付降順。P001がある通常材のみ。テスト材チェック時は数字ロットのみ）</li>
+      <li>板番号選択（P001〜P050のフォルダ有無）→ JYOUBAN/ITAATSU/FREESORI の有無、作業時刻・正味作業時間を表示</li>
+      <li>「対象板データ抽出」：歪解析＋板厚 → HIZUMIシート（A4横で印刷）</li>
+      <li>「寸法歪」「板厚」だけの強制読込、歪算出位置（LT/LU/LD/UP/CT/DW/RU/RT/RD）の枠表示</li></ol></div>
+    <div class="panel"><h4 style="margin-top:0">B. 測定機の校正（毎日）</h4>
+      <ol><li>操作盤で校正 → KOUSEI に当日フォルダ</li>
+      <li>テスト材を測定し「校正値Load」（当日フォルダが無ければ中止）</li>
+      <li>「校正値Save」：校正記録の次の行へ寸法・レーザー値を転記 → 判定（○ / 差）→ 月次xlsxを C:\校正履歴 と NAS に保存</li>
+      <li>必要時「定盤ゼロ点データ出力」（閾値以下のセルを抽出）</li></ol></div>
+    <div class="panel"><h4 style="margin-top:0">C. 板厚補正（必要時）</h4>
+      <ol><li>板幅でGOT区分（≤1235→1×2、≤1505→4×8、それ以上→5×10）</li>
+      <li>マイクロメータ実測値を入力 → 新補正値＝現補正値−(レーザー−マイクロ)、誤差±0.005超で警告</li>
+      <li>「YES」入力で板厚補正値へ反映 → 変更履歴に追記 → ブック保存 → 重複整理</li></ol></div>
+    <div class="panel"><h4 style="margin-top:0">D. ロット完了時（帳票と日報）</h4>
+      <ol><li>「帳票出力」：ITAINFOから帳票を作成 → 集計 → (ロットNo変換) → 時間帯 → (並び替え) → 抜取り → 公差外塗りつぶし → 確保後 → 歪値修正 → (梱包枚数指定)</li>
+      <li>梱包枚数指定フォームで判定補正・梱包振り分け → 再カウント</li>
+      <li>「日報」「引継ぎ用」「梱包実績日報」を作成・印刷</li></ol></div>
+    <div class="panel"><h4 style="margin-top:0">E. 出荷準備</h4>
+      <ol><li>「引当表作成」「オーダー更新」でAIMの仕掛・オーダーを展開</li>
+      <li>積合せ票・表題を発行（済スタンプ・TP提出文字入り）</li></ol></div>
+  </div>
+</section>
+
+<!-- ============ 構造 ============ -->
+<section id="structure">
+  <h2>VBAの構造</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>モジュール</th><th class="num">行数</th><th>役割</th><th>主な処理</th></tr></thead>
+    <tbody>
+      <tr><td>UserForm1（メイン）</td><td class="num">1,710</td><td>全機能の入口。6タブ</td><td>ロット/板選択、各ボタン、引継ぎ用、定盤ゼロ点、校正値Load</td></tr>
+      <tr><td>補助1</td><td class="num">2,759</td><td>帳票・集計・判定・時間</td><td>データ書き込み、帳票印刷設定、ロットナンバー変更、並び替え、再カウント、抜取り、歪値修正、外観異常、時間/直区分、公差外、高精度公差チェック、DIRINFO2/ITAINFO/LOTINFO読込</td></tr>
+      <tr><td>補助2</td><td class="num">1,750</td><td>日報・梱包実績・共通部品</td><td>日報書き込み、重量計算、梱包実績、実績入力、変更履歴の重複整理、CSV読込、バブルソート、UR/UC</td></tr>
+      <tr><td>AIM_引当転記</td><td class="num">2,380</td><td>引当・積合せ・表題</td><td>引当表作成、積合せ票発行、表題、VC情報、高精度/中精度処理、ロット検索、直近Lot抜き取り</td></tr>
+      <tr><td>【AIM】仕掛展開</td><td class="num">772</td><td>仕掛データの展開</td><td>仕掛テキスト読込・変換・更新</td></tr>
+      <tr><td>オーダー展開</td><td class="num">345</td><td>オーダーの展開</td><td>オーダー処理・更新</td></tr>
+      <tr><td>定盤データ処理</td><td class="num">1,160</td><td>歪解析・校正</td><td>歪解析、色付け、3Dグラフ、Kousei、Hantei、Hantei1_2、履歴保存、最新校正フォルダ検索</td></tr>
+      <tr><td>板厚データ処理</td><td class="num">479</td><td>板厚3×3</td><td>ITA、板厚解析（各梱包に罫線・自動印刷は未使用）</td></tr>
+      <tr><td>UserForm2</td><td class="num">480</td><td>板厚補正値（GOT）</td><td>補正値計算、反映、個別補正、変更履歴追記</td></tr>
+      <tr><td>UserForm3</td><td class="num">466</td><td>梱包枚数指定</td><td>梱包振り分け（高精度・中精度 各5梱包）、NG公差外、高精度外れ、積み上げ、高精度公差チェック</td></tr>
+      <tr><td>UserForm5 / UserFormSS / Test / ProgForm</td><td class="num">≈850</td><td>補助</td><td>重量計算、検査画像ビューア（印刷・古い画像削除）、引当一覧ListView、進捗</td></tr>
+      <tr><td>【05】ListView / 補助_宣言</td><td class="num">525</td><td>部品・グローバル変数</td><td>ListView生成、Public配列（Single型多数）</td></tr>
+      <tr><td>シートモジュール（26）</td><td class="num">—</td><td>ほぼ空</td><td>板厚補正値シート上のActiveXボタン5個（ツール起動ほか）のみ</td></tr>
+    </tbody></table></div>
+  <h3>メインフォームのタブとボタン</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>タブ</th><th>ボタン → 処理</th></tr></thead>
+    <tbody>
+      <tr><td>共通ヘッダ</td><td>ロット選択・板番号、材質/調質/板厚/板幅/板丈/用途/処理枚数/VC上下、ファイル有無（ITAINFO, LOTINFO, JYOUBAN, ITAATSU, FREESORI）、作業日時・正味作業時間、高精度強制、テスト材、時計</td></tr>
+      <tr><td>歪</td><td>歪データ処理（異常値除去／未処理）、対象板データ抽出、板厚データ強制読込、寸法歪データ強制読込、校正値Load、校正値Save、判定Only、定盤ゼロ点データ出力（ファイル12種＋閾値）、全クリア</td></tr>
+      <tr><td>歪算出位置表示</td><td>LU, LT, LD, UP, CT, DW, RU, RT, RD, クリア</td></tr>
+      <tr><td>帳票設定</td><td>板厚桁（3桁／四捨五入／切り上げ切り捨て）、帳票出力、ロット変換（あり/なし, No変更）、ロット順並び替え（あり/なし, 並べ替え）、梱包枚数指定（する/しない, フォーム3）</td></tr>
+      <tr><td>日報</td><td>AIM日報、引継ぎ用、検査員（5名）、用途表記（選別/選別VC/梱包…）、梱包実績日報（出力、1〜11行目）</td></tr>
+      <tr><td>その他</td><td>板厚補正値確認、引当一覧（ListView）、目視チェックシート印刷、シート表示／非表示、引当表作成、オーダー更新、シートコピー（済スタンプ・TP提出）</td></tr>
+    </tbody></table></div>
+  <details><summary>呼び出し元のない処理（32件）— 移植しない予定（ご承認ください）</summary>
+    <p class="small">ボタン・図形・イベントのどこからも呼ばれていないことを機械的に確認しました（図形へのマクロ割当もなし）。<code>auto_open</code> はブックを開いた時の自動起動なので対象外です。</p>
+    <p class="mono small">CSV入力1, ChkFirstUntilA, ChkLastUntilB, GetKouseiFolder, GetList, GetLvData, GetWidth, IMEOFF, IsN, IsNOrM, ListPatch, Loadtext, LvHide, ManageImageFiles, S_LabelFont_HK, To2DArray, UseWs, ViewSelNumArr, shDataGet, ファイルの有無, フォーム4起動, プログレス表示, ラベル設定2, 各梱包に罫線（存在しないUserForm4を参照）, 名前定義, 強調表示中, 文字分け, 更新確認, 自動印刷1, 自動印刷2, 重複行削除</p>
+  </details>
+</section>
+
+<!-- ============ 入力 ============ -->
+<section id="inputs">
+  <h2>入力データ</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>ファイル</th><th>形式</th><th>使い方</th></tr></thead>
+    <tbody>
+      <tr><td><code>Data\DIRINFO2.csv</code></td><td><code>フォルダ,ロット文字列,日付</code> 200行、CP932</td><td>ロット一覧（日付降順の安定ソート）。<code>NUMBER.csv</code>（現在位置,総数）は未使用</td></tr>
+      <tr><td><code>&lt;フォルダ&gt;\LOTINFO.csv</code></td><td>1行・数百列、CP932</td><td>材質[8] 調質[9] 板厚[10] 板幅[11] 板丈[12] VC上[14] VC下[15] 用途コード[19] 用途名[20]（0始まり）。<b>読み方によって配列の意味が1つずれる</b>（後述）</td></tr>
+      <tr><td><code>&lt;フォルダ&gt;\ITAINFO.csv</code></td><td>1板1行・39列、UTF-8 BOM</td><td>板番号、選別搬送先(H/M/N/S/K/E/G)、開始/終了、板厚min/max/偏差/平均、幅・丈min/max、対角、ラテラルボー、幅反り、丈反り、ゲージ、フリー反り、表裏欠陥数と各判定(H/M/N)</td></tr>
+      <tr><td><code>P0nn\JYOUBAN.csv</code></td><td>ASCII。<code>_K</code>（寸法）＋<code>_H</code>（歪）の連結</td><td>HABA/TAKE/LATERALBOW/DIAGONAL、HABASORI/TAKESORI、HIZUMI（<code>41,21</code>＋861点 <code>id,x,y,z(μm)</code>）、OBLIQUEHIZUMI（9値）</td></tr>
+      <tr><td><code>P0nn\ITAATSU.csv</code></td><td>1行目 min,max,差 ／ 2〜10行 <code>id,x,y,μm</code></td><td>板厚3×3（X=±1516.5,0／Y=±752.5,0）。点7〜9（X=1516.5）がGOT補正の北/中央/南</td></tr>
+      <tr><td><code>P0nn\FREESORI.csv</code></td><td>—</td><td>有無の表示のみ</td></tr>
+      <tr><td><code>Data\KOUSEI\&lt;yyyymmdd…&gt;\最新ファイル</code></td><td>Excel、シート <code>&lt;フォルダ名&gt;_KOUSEI</code></td><td>レーザー校正値 北10/北15/南10/南15。最新フォルダが当日でなければ中止</td></tr>
+      <tr><td><code>Data\Hizumi\DebugHizumiHosei*.csv</code></td><td>80×42、12種（1B,1A,1S,2B1…2S5）</td><td>定盤ゼロ点の統計・閾値以下セル抽出</td></tr>
+      <tr><td>AIM仕掛・オーダーのテキスト</td><td>固定長テキスト（<code>C:\Users\NLM\Desktop</code>、元は <code>\\Nlmfanago02d\仕掛ﾃﾞｰﾀ</code>）</td><td>引当一覧・オーダー一覧（<a href="#aim">別節</a>）</td></tr>
+      <tr><td><code>C:\実績日報表.xlsx</code></td><td>Excelテンプレート</td><td>梱包実績日報の原紙を丸ごと貼り付け</td></tr>
+      <tr><td><code>C:\Users\NLM\Documents\【1】業務\品質関係\高精度\高精度公差.xlsx</code></td><td>Excel</td><td>「目視チェックシート」をそのまま印刷</td></tr>
+    </tbody></table></div>
+  <p class="small">P0nn には他に HYOUMEN*.csv、F/B_Image.dat、judgeCondition2.xml（表面検査の基準）、KENSA.csv がありますが、VBAは読んでいません（画像ビューアだけが画像を参照）。</p>
+</section>
+
+<!-- ============ ルール ============ -->
+<section id="rules">
+  <h2>判定ロジック・業務ルール（ハードコード）</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>領域</th><th>ルール（VBAのまま）</th></tr></thead>
+    <tbody>
+      <tr><td>高精度ロットの判定</td><td>用途コードが <code>H162 / H191 / H241 / H242</code> または「高精度」強制 → 判定語は 高精度/中精度/廃棄、それ以外は 製品/判定待ち/不良。選別搬送先 H/M/N/S/K/E/G を語に変換（S=廃棄(ｽﾎﾟｯﾄ), K=ｽﾄｱ(製品), E=異常, G=廃棄(ｽﾄｱ)）</td></tr>
+      <tr><td>集計（帳票末尾）</td><td>中精度の理由＝厚(M)／歪(M: 幅反り・丈反り・ゲージ)／両方。廃棄の理由＝厚＆歪→厚→歪→巾＆丈→巾→丈の優先順。外観異常＝廃棄−各理由−スポット</td></tr>
+      <tr><td>板厚の桁</td><td>3桁／四捨五入2桁（Excel ROUND）／min切捨て・max切上げ2桁（公差外の混入防止）</td></tr>
+      <tr><td>ロットNo変換</td><td>8桁目が数字以外なら7桁に。6〜7桁目が数字（50系）なら高精度→…1、中精度→…2（組合せで分岐）、A0系は7桁目＋1。8桁目が数字なら警告</td></tr>
+      <tr><td>抜取り検査</td><td>廃棄系以外で幅反りが空 ＝ 歪未測定の抜取り</td></tr>
+      <tr><td>確保後検査</td><td>中精度 かつ 板厚min/max=H かつ（反り3項目すべてH または すべて空）</td></tr>
+      <tr><td>歪値修正</td><td>幅反り・丈反り ≥5 を「レーザー外れ疑い」として正値入力を求める</td></tr>
+      <tr><td>高精度公差チェック</td><td>板厚±0.5%（例外 8,12:±0.05／15,16:±0.08／22:±0.1／25:±0.12）、中精度±1%（例外あり）、幅反り≤0.3、丈反り&lt;0.4、中精度上限 0.6/0.7（40mmは1.8/2）。Excel ROUNDDOWN/ROUNDUP</td></tr>
+      <tr><td>時間・直</td><td>実行時刻が0〜7時台なら前日基準。開始/終了が0:00〜7:00なら日付−1日。直区分は終了時刻で、日勤者と直勤務者で表が違う（直勤務者は 0:00〜14:58＝1直 …）</td></tr>
+      <tr><td>重量</td><td>比重表（52S/F52S 2.68, 995/997B 2.71, 17S/N17S 2.78, U74S 2.77, NP56 2.65, 61S/R61S 2.70, 他2.68）。単重＝厚×幅×丈×比重/10^6 を2桁切捨て（積はSingle演算）。外装枚数＝1550kg・1060kg ÷ 単重</td></tr>
+      <tr><td>歪解析</td><td>異常値除去：≥100000 または ≤3500 を前の点（前も0なら次の点）で置換。幅反り＝41行それぞれの最大−最小の最大、丈反り＝21列の同</td></tr>
+      <tr><td>GOT補正</td><td>板幅で区分、新補正値＝現補正値−(レーザー−マイクロ)、誤差±0.005超で警告、反映は「YES」入力</td></tr>
+      <tr><td>校正判定</td><td>レーザー：基準（北10/15, 南10/15）との差が許容（北/南）以内で○。タッチセンサー：人測定平均±0.5（対角のみ±1.0）、1×2フラグ行は別基準</td></tr>
+      <tr><td>作業者</td><td>吉井（日勤）・加賀谷・梶田/鬼龍院・森川・山田(有)/ﾁﾝﾊﾟﾝ山地（出力により表記が違う）</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- ============ 出力 ============ -->
+<section id="outputs">
+  <h2>出力・印刷</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>出力</th><th>用紙</th><th>印刷範囲・ヘッダ</th><th>Web化</th></tr></thead>
+    <tbody>
+      <tr><td>HIZUMI（歪＋板厚）</td><td>A4横 1ページ</td><td>B2:AC45、「LOT情報 ロット 板」</td><td>印刷用A4ページ＋3D表示</td></tr>
+      <tr><td>帳票（AIM実績）</td><td>A4横 1ページ</td><td>A1:AC(最終行+5)、左「AIM実績」右「日付 印刷」、B:C, G:K, O列非表示</td><td>画面（編集可）＋印刷用ページ</td></tr>
+      <tr><td>日報（AIM 検査実績）</td><td>A4縦</td><td>A1:J39</td><td>印刷用ページ</td></tr>
+      <tr><td>梱包実績日報</td><td>A4横</td><td>A1:S25（テンプレート依存）</td><td>印刷用ページ（テンプレート再現）</td></tr>
+      <tr><td>引継ぎ用</td><td>A4</td><td>A1:I36、左「引継ぎ用」</td><td>印刷用ページ</td></tr>
+      <tr><td>校正記録</td><td>—</td><td>月次xlsxを2か所に保存</td><td>画面＋同じ場所へファイル保存</td></tr>
+      <tr><td>積合せ票・表題</td><td>A4（済スタンプ・縦書き文字）</td><td><a href="#aim">別節</a></td><td>印刷用ページ</td></tr>
+      <tr><td>定盤ゼロ点</td><td>—</td><td>80×42＋統計＋閾値以下一覧</td><td>画面（ヒートマップ）</td></tr>
+      <tr><td>目視チェックシート</td><td>外部Excelをそのまま印刷</td><td>—</td><td><span class="tag ask">要相談</span>（Excelを開いて印刷するか、内容を再現するか）</td></tr>
+    </tbody></table></div>
+  <p class="small">VBAで自動印刷（PrintOut）しているのは画像ビューアと目視チェックシートだけで、他はシートを作って作業者が印刷しています。Web版は既存の <code>printing.Report</code>（A4のHTML＋印刷ボタン）に揃えます。</p>
+</section>
+
+<!-- ============ AIM ============ -->
+<section id="aim">
+  <h2>引当・オーダー・積合せ票</h2>
+  <p>ホスト（生産管理）が毎日出す固定長テキストを読み、引当・オーダーの一覧を作って、検査が終わったロットの<b>表題（パレットに貼る大判表示）</b>と<b>積合せ票</b>を作ります。自動印刷はせず、用紙設定までです。</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>ファイル（当日分）</th><th>作るもの</th><th>中身</th></tr></thead>
+    <tbody>
+      <tr><td><code>sikahik&lt;yyyymmdd&gt;.txt</code>（1行6,370文字以上）</td><td>引当一覧（136列＋取込日時）</td><td>ロット×オーダーの引当区分（S指定/W指定/全量/調整）、引当数量、得意先・納入先・送り先、VC、寸法公差。<b>同じロットの複数引当から実質引当枚数・重量、累積、引当割れ、調整①②を計算</b>（SS_CheckHIKMW、隣接行のみで同一ロット判定）</td></tr>
+      <tr><td><code>sikaodr&lt;yyyymmdd&gt;.txt</code></td><td>オーダー一覧（50列）</td><td>VC A面/B面名称、梱包仕様、輸出国、許容値。<b>1行目は見出しで上書きされ捨てられる</b></td></tr>
+      <tr><td><code>sikalot&lt;yyyymmdd&gt;.txt</code></td><td>仕掛一覧（384列）</td><td><b>呼び出し元なし・シートも無い</b>（放棄コードとみられる）</td></tr>
+    </tbody></table></div>
+  <p class="small">読み込み先は <code>C:\Users\NLM\Desktop</code> 固定（コメント上の本番は <code>\\Nlmfanago02d\仕掛ﾃﾞｰﾀ</code>）。日付は常に当日。</p>
+  <div class="grid2">
+    <div class="panel"><h4 style="margin-top:0">表題（A4横、A列＝高精度・B列＝中精度）</h4>
+      <ul><li>VC（両面同じなら WVC、無ければ「K」の丸印）、サイズ「板厚×幅×丈」</li>
+      <li>調整No、中精度の梱包台数、板厚≤13mmで「強化ﾊﾟﾚｯﾄ」、輸出は [EX]／[EX2方向]</li>
+      <li>ロットNo、中精度の引当が無ければ「引当前  AIM済」</li>
+      <li>複数ロットの積合せは、NASの直近26フォルダから同じ板厚のロットを候補に出して「表題_2」（最大7ロット）</li></ul></div>
+    <div class="panel"><h4 style="margin-top:0">積合せ票（A4横）</h4>
+      <ul><li>高精度ロットの引当 最大5件：納入先／得意先、オーダー、調整No、使用パレット（EX／EX2方向）</li>
+      <li>ロットNo、サイズ、高精度枚数</li>
+      <li>「済」の丸スタンプと縦書き「キャスク先行TPです。試験結果の連絡をお願いします。」（シートコピー時）</li></ul></div>
+  </div>
+  <h3>既存機能との重なり</h3>
+  <ul>
+    <li>python-web-tools の<b>仕掛台帳（SIKALOT / SIKAHIKI / SIKAODR.sqlite3）は、同じホストデータをSQLiteにしたもの</b>とみられます。ただし既存ツールが取り込んでいる列は 26 / 5 / 13 列だけで、VBAは引当136列・オーダー50列を使います。</li>
+    <li>既存の「Lot貼付用」ラベル（VC・寸法・パレット・梱包数・LotNo・引当欄、VC無しで「K」丸印）は表題とよく似ています。</li>
+    <li>推奨：<b>元の .sqlite3 に必要な列がそろっていれば、テキストではなく仕掛台帳を既存の読み取り方式で使う</b>。足りなければテキスト読み取りを新規に作ります（<a href="#summary">Q6</a>）。</li>
+  </ul>
+</section>
+
+<!-- ============ pwt ============ -->
+<section id="pwt">
+  <h2>python-web-tools 調査</h2>
+  <p>梱包資材総合ツール（VER4.8.114、438ファイル、テスト約3,000件）。Flask 3＋waitress で 127.0.0.1 に画面を出し、Tauri版のexeもあります。業務ロジック <code>packaging_tool/</code> はFlaskに依存しません。</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>基盤</th><th>中身</th><th>この移植での使い方</th></tr></thead>
+    <tbody>
+      <tr><td>画面の枠</td><td><code>base.html</code>（リボン・左メニュー）、<code>nav.js</code>、views/*.js、<code>tokens.css</code>（3テーマ）、業務判断はすべてPython</td><td><span class="tag reuse">流用</span> 新しい画面群を同じ作法で追加</td></tr>
+      <tr><td>ローカルDB</td><td>PCごとの SQLite（WAL、busy_timeout 10秒、要求ごとに接続、書き込みは1件ずつ直列）、<code>sqlite_toolkit</code>（リトライ付き）</td><td><span class="tag reuse">流用</span> 校正記録・補正値・帳票の手修正を保存</td></tr>
+      <tr><td>共有ファイル</td><td>読みは手元へコピーしてから（共有側を開きっぱなしにしない）、書き戻しは送信待ち（送信IDの一意制約・BEGIN IMMEDIATE・楽観的UPDATE）</td><td><span class="tag reuse">流用</span> NASへの書き戻し</td></tr>
+      <tr><td>仕掛台帳</td><td>SIKALOT/SIKAHIKI/SIKAODR.sqlite3 → 仕掛ロット(26列)・仕掛引当(5列)・仕掛受注(13列)</td><td><span class="tag ask">要確認</span> AIMテキストの代わりに使えるか</td></tr>
+      <tr><td>印刷</td><td><code>printing.Report</code>：A4のHTML＋@page、編集可能セル、印刷ボタン。ラベルプリンタ連携なし</td><td><span class="tag reuse">流用</span> 帳票・日報・積合せ票など</td></tr>
+      <tr><td>長時間放置</td><td>無操作10分で自動終了（作業中・未保存時は止まらない）、15秒ごとの死活監視、再起動後の古いタブ無効化、2つ目のタブの排他、マスタ更新の検知（data_epoch）</td><td><span class="tag reuse">流用</span></td></tr>
+      <tr><td>ログ・エラー</td><td>操作ごとの番号付きログ、エラー番号表示、トースト、JSエラー送信</td><td><span class="tag reuse">流用</span></td></tr>
+      <tr><td>設定・マスタ</td><td><code>user_settings</code>（PCごと）、<code>config</code>（共有パス、環境変数で上書き）、マスタ管理画面（管理者パスワード）</td><td><span class="tag reuse">流用</span> NASパス・閾値・作業者名・比重表をここへ</td></tr>
+      <tr><td>Access読み取り</td><td>「表を持ってくる」だけ。子プロセスで pyodbc（ACEドライバ）か純Python読取</td><td>この移植では不要（VBAがAccessを使っていない）</td></tr>
+    </tbody></table></div>
+  <p class="small">注意点：tkinter はテストで禁止。左メニューは現場モード7項目固定（テストで検査）なので、新画面群は別モードか別メニューとして追加し、テスト・F1〜F7・README・版数（5か所）・変更履歴を同時に更新する作法です。</p>
+</section>
+
+<!-- ============ 対応表 ============ -->
+<section id="mapping">
+  <h2>機能対応表（VBA → Web）</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>VBA</th><th>Web画面・API</th><th>Python（業務ロジック）</th><th>区分</th></tr></thead>
+    <tbody>
+      <tr><td>ロット選択・板番号（ComboBox2/3, DIRINFO2読込, ITAINFO/LOTINFO読込）</td><td>ロット・板データ画面（一覧→板）</td><td><code>inspection/lot_folders.py</code>（DIRINFO2・LOTINFO・ITAINFO・フォルダ有無）</td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>対象板データ抽出 / 寸法歪強制読込 / 歪解析 / 色付け / グラフ処理</td><td>歪解析画面（統計・ヒートマップ・3D＝板歪可視化）＋HIZUMI印刷ページ</td><td><code>inspection/hizumi.py</code></td><td><span class="tag new">新規</span>＋可視化組込み</td></tr>
+      <tr><td>歪算出位置表示（LT…RD）</td><td>歪解析画面の重ね表示</td><td>同上（座標表）</td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>板厚強制読込 / ITA / 板厚解析 / 板厚合わせ用</td><td>板厚画面（3×3＋マイクロメータ入力）</td><td><code>inspection/itaatsu.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>UserForm2（GOT補正値）＋変更履歴＋DeleteSameValue</td><td>GOT補正値画面（確認入力つき反映）＋履歴</td><td><code>inspection/got_correction.py</code>、SQLite表</td><td><span class="tag new">新規</span>（マスタ管理で閲覧）</td></tr>
+      <tr><td>校正値Load / Save / 判定Only / 全クリア / 履歴保存</td><td>校正記録画面（月表示）</td><td><code>inspection/calibration.py</code>、xlsx保存</td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>定盤ゼロ点データ出力</td><td>定盤ゼロ点画面</td><td><code>inspection/zero_point.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>帳票出力 / 帳票印刷設定 / ロットNo変更 / 並び替え / 抜取り / 公差外 / 確保後 / 歪値修正 / 外観異常 / 再カウント</td><td>帳票画面（表＋入力待ち一覧で歪値・外観異常名を入力）＋印刷ページ</td><td><code>inspection/report_sheet.py</code>（判定・集計を純関数で）</td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>UserForm3（梱包枚数指定・NG公差外・高精度外れ・積み上げ・高精度公差チェック）</td><td>帳票画面の梱包タブ</td><td><code>inspection/packing_split.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>日報書き込み / 重量計算 / UserForm5</td><td>日報画面＋印刷ページ、重量計算パネル</td><td><code>inspection/daily_report.py</code>、<code>weight.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>梱包実績日報（梱包実績・実績入力・名前）</td><td>梱包実績日報画面（11行）</td><td><code>inspection/packing_daily.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>引継ぎ用 / 時間 / 時間計算 / GetShiftCategory</td><td>引継ぎ用ページ</td><td><code>inspection/shift.py</code></td><td><span class="tag new">新規</span></td></tr>
+      <tr><td>引当表作成 / オーダー更新 / 仕掛展開 / ListView</td><td>引当一覧・オーダー一覧画面</td><td>既存の仕掛台帳 or AIMテキスト読込</td><td><span class="tag ask">要確認</span></td></tr>
+      <tr><td>積合せ票発行 / 表題 / シートコピー（済・TP提出）</td><td>積合せ票・表題の印刷ページ</td><td><code>inspection/stacking_slip.py</code></td><td><span class="tag new">新規</span>（既存Lot貼付用ラベルと比較）</td></tr>
+      <tr><td>UserFormSS（検査画像ビューア・印刷・古い画像削除）</td><td>画像ビューア画面</td><td>フォルダ参照は既存 <code>fs_browse</code> の作法</td><td><span class="tag ask">要確認</span>（削除機能の要否）</td></tr>
+      <tr><td>シート表示/非表示、ツール起動、時計</td><td>不要（画面遷移に置換）</td><td>—</td><td>置換</td></tr>
+      <tr><td>MsgBox / InputBox("YES") / ProgForm</td><td>確認ダイアログ（askbox.js）、ジョブ進捗（jobs.py）</td><td>—</td><td><span class="tag reuse">流用</span></td></tr>
+    </tbody></table></div>
+  <p class="small">パッケージ名 <code>inspection/</code> は仮称です。既存の <code>packaging_tool/</code> と同じ規則（Flask非依存、presenters がビューモデルを作る、APIは全体のビューモデルを返す）に合わせます。</p>
+</section>
+
+<!-- ============ DB ============ -->
+<section id="db">
+  <h2>DB・運用設計</h2>
+  <h3>Access（.accdb）→ SQLite について</h3>
+  <ul>
+    <li>このVBAはAccessを使っていないため、<b>SQL方言・データ型の差、Access特有の処理（オートナンバー、Nz、日付リテラル等）の移植は発生しません</b>。新たにSQLiteに置くのは、今ブックのシートに入っているデータです。</li>
+    <li>ご指定の「Python → cscript → VBScript → ADODB → ACE」経路は、この移植では使う場面がありません。将来Accessを読む必要が出たら、既存の「表を持ってくる」と同じ子プロセス方式（タイムアウト・終了時の後始末・JSON1行の結果）に合わせます。</li>
+  </ul>
+  <h3>SQLiteに置くもの</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>データ</th><th>今の場所</th><th>新しい置き場</th><th>書く人</th></tr></thead>
+    <tbody>
+      <tr><td>GOT設定値（7点）と変更履歴</td><td>板厚補正値・変更履歴シート</td><td>ローカルSQLite（正本）→ NASへ書き戻し</td><td>AIMのPC</td></tr>
+      <tr><td>校正記録（日別）</td><td>校正記録シート＋月次xlsx</td><td>ローカルSQLite＋月次xlsx（同じ2か所）</td><td>AIMのPC</td></tr>
+      <tr><td>帳票の手修正（歪値・外観異常名・判定の書換・梱包割当・ロットNo変換結果）</td><td>帳票シート（毎回作り直し）</td><td>ローカルSQLite（ロット単位）</td><td>AIMのPC</td></tr>
+      <tr><td>日報・梱包実績日報・引継ぎの入力（検入枚数、作業者、停止内訳）</td><td>各シート</td><td>ローカルSQLite（日付・行単位）</td><td>AIMのPC</td></tr>
+      <tr><td>設定・マスタ（NASパス、閾値、作業者名、比重表、高精度用途コード、ゼロ点ファイル名）</td><td>コードに直書き</td><td>既存の設定・マスタ管理</td><td>管理者</td></tr>
+      <tr><td>検査CSV（DIRINFO2・LOTINFO・ITAINFO・JYOUBAN・ITAATSU）</td><td>NAS</td><td><b>DBに取り込まず、操作のたびに読み直す</b></td><td>検査機</td></tr>
+    </tbody></table></div>
+  <h3>複数PC・同時書き込み</h3>
+  <ul>
+    <li><b>共有フォルダ上のSQLiteを複数PCから直接書く運用はしません。</b>SMBのファイルロックは信頼できず、WALも共有フォルダでは使えないため、「database is locked」や破損・更新消失の原因になります。</li>
+    <li>各PCはローカルSQLite（WAL・busy_timeout・書き込み直列化・ロック時リトライ）。NASへは既存の送信待ち方式で書き戻し（送信IDの一意制約で二重登録を防ぎ、<code>BEGIN IMMEDIATE</code> で排他、行の更新は「読んだ時の更新日時と同じなら」だけ）。</li>
+    <li>他PCで見るときは、NAS側ファイルを手元にコピーしてから読みます（読み取り中に別PCが書いても壊れない）。</li>
+    <li>GOT補正値のように「最後に書いた人が勝つ」と困るものは、反映時に「画面を開いた時の値から変わっていないか」を確認し、変わっていれば再読込を促します（VBAには無い保護。結果は同じ）。</li>
+  </ul>
+  <h3>長時間放置・日付変更</h3>
+  <ul>
+    <li>DB接続は要求ごとに開いて閉じます（保持しない）。ファイルハンドル・ロックも残しません。</li>
+    <li>VBAの <code>Public</code> 配列のような「前回値の残留」を持たず、ロット・板の情報は操作のたびにNASから読み直します。DIRINFO2が更新されていたら、選択中のロットNoとフォルダが一致するか確認し、違えば「一覧が更新されました」と知らせます。</li>
+    <li>既存の自動終了（10分無操作、作業中・未保存なら止めない）、死活監視・再接続、古いタブ無効化、2タブ排他、マスタ更新検知をそのまま使います。</li>
+    <li>「基準日」「前日扱い」はVBAと同じく<b>ボタンを押した時刻</b>で決めます（日付をまたいで開きっぱなしでも同じ結果）。</li>
+    <li>入力途中の値は既存の下書き保存（drafts.js）で守ります。</li>
+  </ul>
+</section>
+
+<!-- ============ viewer ============ -->
+<section id="viewer">
+  <h2>板歪可視化の組み込み（必須機能）</h2>
+  <div class="grid2">
+    <div class="panel"><h4 style="margin-top:0">現状</h4>
+      <ul>
+        <li>HTML/JSの単体アプリ（v3.0）。結合版も分割版もロジックは同一。</li>
+        <li>JYOUBAN.csv の HIZUMI 部だけを読み、平均を引いてから 3D（Three.js r128）、ヒートマップ、分布・断面グラフ（Chart.js 3.9.1）を表示。</li>
+        <li>Font Awesome・Three.js・OrbitControls・Chart.js を<b>インターネットから読込</b>。オフラインでは起動しません。</li>
+        <li>エクスポートはすべて<b>ダウンロード方式</b>（CSV・JSON・PNG・HTML）。</li>
+        <li>「品質スコア・S〜E」は仮の閾値で、実際の板はすべて0点・E。</li>
+      </ul></div>
+    <div class="panel"><h4 style="margin-top:0">組み込み方</h4>
+      <ul>
+        <li>ライブラリを <code>static/vendor/</code> に同梱（three r128、OrbitControls、Chart.js 3.9.1、アイコン。dat.gui は未使用なので外す）。</li>
+        <li>歪解析画面から、選択中の板の JYOUBAN.csv をサーバーが読み、ビューアへ渡す（ファイル選択・ドラッグ&ドロップ・サンプルは外す）。</li>
+        <li>CSSとキー操作が画面全体に効くため、<b>独立したページとして埋め込み</b>（親画面と干渉させない）。</li>
+        <li>ダウンロード系は外し、必要なら「画面印刷」「サーバーのフォルダへ保存」に置き換え。</li>
+        <li>品質スコア・S〜E評価は<b>表示しない</b>（判定はVBA由来の値だけ）。</li>
+        <li>軽微なバグ（断面グラフの下端切れ、凡例色の不一致、毎回のウェルカム表示など）は、表示上の不具合として修正可否をご相談。</li>
+      </ul></div>
+  </div>
+  <p class="small">参考値（JS再実装）：P001 は PV 264 μm、σ 32.832、歪み係数 17.2569。組込み後のテストで同じ値になることを確認します。</p>
+</section>
+
+<!-- ============ verify ============ -->
+<section id="verify">
+  <h2>検証計画（VBAとの結果比較）</h2>
+  <ol>
+    <li><b>VBA互換の小部品を先に作り単体テスト</b>：Single（32bit）演算、<code>Format$</code>（四捨五入）、Excel の ROUND/ROUNDUP/ROUNDDOWN/FLOOR（15桁丸め後）、セル代入時の数値・日付変換、日付シリアル、バブルソート（安定）。</li>
+    <li><b>今ある値で再現テスト</b>（手元で再現できることを確認済みの値）：
+      <ul><li>帳票の作業時間 2874分（真値2877分、Single誤差込み）／サンプル ITAINFO では 4179分（真値4181分）</li>
+      <li>重量 12×1528×3053・F52S・13枚 → 単重150.02kg・総重量1950.33kg、板厚補正値 B58〜B64</li>
+      <li>幅反り・丈反り ＝ CSV の HABASORI/TAKESORI 先頭値（P001: 213 / 200）</li>
+      <li>高精度公差の上下限表（全板厚）</li></ul></li>
+    <li><b>VBAの実出力と突合</b>（ご提供いただく資料）：同じロットでVBAが作った HIZUMI・ITAATSU・帳票（出力直後と再カウント後）・日報・引継ぎ用・梱包実績日報・校正記録を基準データにし、セル単位で一致を確認。</li>
+    <li><b>境界値</b>：直区分（0:00, 6:59, 7:00, 14:58, 14:59, 18:59, 19:00, 22:49, 22:50, 23:59）、10分切捨て、異常値除去（3500, 100000）、GOT誤差±0.005、板幅1235/1505、歪値≥5。</li>
+    <li><b>例外ケース</b>：CSV欠落・空行・BOM、ITAINFOの空項目、判定語の部分置換（ｽﾄｱ(不良)など）、当日の校正フォルダなし、ファイル使用中。</li>
+    <li><b>並行稼働</b>：一定期間、同じロットをVBAとWebの両方で処理し、差分レポートを確認。</li>
+  </ol>
+  <p class="small">ブック内に残っている HIZUMI・帳票・日報シートは別ロット・旧版で作られたもので、手元のサンプル入力（H573N50）とは対応しないため、そのままの基準データには使えません（一部の値は再現確認に利用）。</p>
+</section>
+
+<!-- ============ unknown ============ -->
+<section id="unknown">
+  <h2>不明点・不足資料</h2>
+  <h3>不足資料（ご提供のお願い）</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>資料</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>サンプル入力（H573N50）に対するVBAの出力一式（xlsxで保存したもの）</td><td>突合テストの基準</td></tr>
+      <tr><td><code>C:\実績日報表.xlsx</code></td><td>梱包実績日報の原紙の再現</td></tr>
+      <tr><td>AIM仕掛・オーダーのテキスト実物（数件分）</td><td>固定長の列位置確認、仕掛台帳との比較</td></tr>
+      <tr><td>KOUSEI フォルダの校正ファイル1日分</td><td>校正値Loadの読み取り</td></tr>
+      <tr><td>DebugHizumiHosei*.csv の実物1つ</td><td>定盤ゼロ点の読み取り</td></tr>
+      <tr><td><code>高精度公差.xlsx</code>（目視チェックシート）</td><td>印刷の再現方法の検討</td></tr>
+      <tr><td>FREESORI.csv の実物（あれば）</td><td>有無表示以外に使うか確認</td></tr>
+    </tbody></table></div>
+
+  <h3>業務結果に影響するVBAの癖・バグ（★＝要判断）</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>#</th><th>箇所</th><th>内容</th><th>既定</th></tr></thead>
+    <tbody>
+      <tr><td>★1</td><td>作業時間（帳票・引継ぎ）</td><td>日時をSingle型で持つため約5.6分刻みに丸まる。しかも2行目の開始と最終行の終了だけで計算するので、並び替えの前後で値が変わる</td><td>再現</td></tr>
+      <tr><td>★2</td><td>校正判定（Hantei / Hantei1_2）</td><td>巾Dの上限超え判定が巾Cの値を、対角Gの上限超え判定が丈Bの値を参照（列の写し間違い）。上限超えでも空欄のままになる場合がある</td><td>再現</td></tr>
+      <tr><td>★3</td><td>直区分</td><td>直勤務者・未選択時、0:00〜6:59終了の板が3直でなく1直に数えられる（旧コードからの退行）。コメントの8:00/15:00と実値7:00/14:59が違う</td><td>再現</td></tr>
+      <tr><td>★4</td><td>日報の異常ロット判定</td><td>1枚重量を計算前に読むため常に0で、150kg判定が一度も成立しない</td><td>再現</td></tr>
+      <tr><td>★5</td><td>日報の寸法公差外</td><td>巾丈寸法外れが合算されない</td><td>再現</td></tr>
+      <tr><td>★6</td><td>NG公差外チェック・高精度外れ</td><td>判定語を部分置換するため「ｽﾄｱ(不良)」「中精度(ｽﾎﾟｯﾄ)」など集計対象外の語ができる。板厚のみ・歪のみNは判定を書き換えない</td><td>再現</td></tr>
+      <tr><td>★7</td><td>外観異常（再カウント）</td><td>Y列に文字がある廃棄行で型不一致エラーになる可能性（Excel実機で要確認）</td><td>実機確認</td></tr>
+      <tr><td>★8</td><td>梱包枚数指定</td><td>高精度が余っていると中精度の梱包枠が高精度の行に重なる。並び替え前提</td><td>再現（警告追加を提案）</td></tr>
+      <tr><td>★9</td><td>並び替え（ふりがな順）</td><td>VBAが書いた文字にはふりがなが無く、実際の並びはExcelの照合順。実データで順序確認が必要</td><td>実機確認</td></tr>
+      <tr><td>★10</td><td>LOTINFOの配列</td><td>読み方（Workbooks.Open経由 / テキスト読み）で LOTINFO(n) の意味が1つずれる。帳票出力は前者で上書きされるため現状は実害なし</td><td>正しい意味で実装</td></tr>
+      <tr><td>★11</td><td>ロット一覧のずれ</td><td>一覧作成後にDIRINFO2が更新されると、選択と違うフォルダを読む</td><td>照合して防止</td></tr>
+      <tr><td>12</td><td>GOT誤差の閾値</td><td>「確認」ボタンだけ中央が 0.005001（他は0.005）</td><td>再現</td></tr>
+      <tr><td>13</td><td>歪算出位置表示</td><td>LUとLDの座標が、表示ボタンと旧方式計算で逆（計算結果は非表示なので表示のみ）</td><td>表示ボタン側に合わせる</td></tr>
+      <tr><td>14</td><td>高精度公差の表と式</td><td>板厚補正値シートの表と、コードの式・例外表が一部不一致（例 11mmは±0.06になる）</td><td>コードを再現</td></tr>
+      <tr><td>15</td><td>重量計算フォーム</td><td>表示は「外装単位1500kg/1000kg」、計算は1550/1060</td><td>計算を再現</td></tr>
+      <tr><td>16</td><td>作業者名</td><td>同じボタンが出力により「梶田／鬼龍院」「山田(有)／ﾁﾝﾊﾟﾝ山地」と別名</td><td>マスタ化して確認</td></tr>
+      <tr><td>17</td><td>梱包実績日報の用途名置換</td><td>2行目以降も7行目を参照、「平坦度高精度」の空白数が合わない可能性</td><td>再現</td></tr>
+      <tr><td>★18</td><td>引当一覧の日付</td><td>"yy/mm/dd" 文字列をセルに入れると米国式に解釈され、年が12以下の日付が化ける（実データで約50件）</td><td>正しい日付で保持（化けは再現しない）を提案</td></tr>
+      <tr><td>★19</td><td>引当一覧の受注枚数・引当TOTAL</td><td>受注枚数（M列）が常に空。引当TOTALの読取位置が577（コメントは5277）</td><td>要確認</td></tr>
+      <tr><td>★20</td><td>輸出判定リスト</td><td>表題は7社（完全一致）、積合せ票は4社（部分一致）。2方向も2社と1社で違う</td><td>再現（統一の要否を確認）</td></tr>
+      <tr><td>21</td><td>オーダー一覧の型</td><td>書式を2084行目まで固定で適用するため、それより下は数値・日付が文字列のまま</td><td>全行同じ型で保持を提案</td></tr>
+      <tr><td>22</td><td>引当の「1行目」判定</td><td>わざと実行時エラーを起こして判定し、エラー処理を解除しない。先頭ロットが複数引当で調整なしだと停止しうる</td><td>停止しない形で同じ結果に</td></tr>
+      <tr><td>23</td><td>引当6件以上</td><td>作業域をはみ出して書き、表示は5件まで</td><td>要確認</td></tr>
+    </tbody></table></div>
+  <p class="small">帳票・日報系で69件、引当・オーダー系で約50件（いずれも行番号つき）を解析資料に列挙しています。セル代入時のExcelの自動変換（"12.00"→12、"04103685"→4103685、日時文字列→日付）も結果に影響するため、変換後の値でそろえます。</p>
+</section>
+
+<!-- ============ steps ============ -->
+<section id="steps">
+  <h2>進め方</h2>
+  <ol class="steps">
+    <li class="done"><div><b>VBA全体の構造解析・業務フロー整理</b><br><span class="small">完了（本ページ）</span></div></li>
+    <li class="done"><div><b>python-web-tools の構造調査・流用機能の特定</b><br><span class="small">完了</span></div></li>
+    <li class="done"><div><b>機能対応表・不明点一覧・移植方針</b><br><span class="small">完了 → <b>ここで確認をいただきます</b></span></div></li>
+    <li class="wait"><div><b>VBA互換の小部品とテスト基盤</b><br><span class="small">Single・Format$・Excel丸め・日付シリアル・CSV読込（BOM/CP932）</span></div></li>
+    <li class="wait"><div><b>歪解析・板厚・板歪可視化</b>（必須機能を最初に）<br><span class="small">ライブラリ同梱、ダウンロード機能の除去、HIZUMI印刷</span></div></li>
+    <li class="wait"><div><b>校正記録・GOT補正値・定盤ゼロ点</b><br><span class="small">変更履歴（2013年〜）の取り込みを含む</span></div></li>
+    <li class="wait"><div><b>帳票（AIM実績）・梱包振り分け・判定補正</b></div></li>
+    <li class="wait"><div><b>日報・梱包実績日報・引継ぎ用・重量計算</b></div></li>
+    <li class="wait"><div><b>引当・オーダー・積合せ票・表題</b><br><span class="small">仕掛台帳を使うかの判断後</span></div></li>
+    <li class="wait"><div><b>VBAとの突合・並行稼働・完了報告</b></div></li>
+  </ol>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var G = [[10032,10049,10053,10114,10144,10151,10151,10163,10184,10243,10245,10200,10168,10145,10159,10140,10110,10084,10082,10069,10058],[10053,10068,10099,10100,10102,10137,10150,10147,10146,10137,10141,10135,10112,10075,10066,10067,10121,10104,10097,10090,10020],[10168,10132,10156,10131,10115,10131,10140,10151,10165,10163,10138,10138,10119,10090,10082,10075,10105,10096,10069,10084,10071],[10096,10118,10115,10102,10097,10095,10101,10085,10086,10089,10112,10111,10098,10077,10069,10065,10081,10068,10064,10063,10074],[10073,10102,10111,10109,10092,10097,10079,10091,10078,10082,10091,10082,10079,10072,10065,10055,10082,10085,10089,10072,10042],[10035,10097,10113,10089,10067,10063,10048,10051,10044,10043,10075,10089,10086,10076,10082,10084,10106,10117,10129,10128,10072],[10032,10081,10113,10108,10090,10075,10068,10065,10063,10078,10084,10079,10067,10077,10065,10076,10098,10113,10128,10120,10091],[10034,10073,10081,10065,10056,10043,10037,10035,10046,10060,10087,10071,10068,10067,10063,10071,10065,10084,10102,10104,10089],[10031,10068,10082,10085,10076,10073,10063,10071,10088,10097,10097,10091,10084,10078,10063,10063,10070,10075,10085,10091,10088],[10036,10049,10064,10055,10042,10053,10043,10052,10053,10093,10140,10139,10126,10117,10114,10100,10091,10087,10076,10091,10099],[10076,10069,10089,10082,10084,10074,10079,10086,10105,10115,10117,10114,10120,10093,10088,10072,10090,10095,10097,10100,10098],[10067,10083,10084,10064,10063,10066,10058,10056,10076,10083,10100,10101,10091,10087,10083,10078,10073,10087,10098,10105,10072],[10098,10095,10101,10091,10085,10083,10084,10091,10104,10117,10106,10089,10095,10092,10076,10071,10068,10085,10102,10107,10125],[10135,10102,10103,10102,10060,10054,10050,10054,10060,10054,10072,10073,10068,10070,10065,10070,10065,10078,10103,10100,10101],[10089,10108,10106,10108,10093,10093,10089,10090,10106,10090,10090,10099,10099,10088,10086,10070,10076,10094,10112,10105,10119],[10105,10085,10088,10086,10085,10059,10050,10059,10060,10069,10070,10073,10062,10054,10048,10054,10044,10062,10092,10111,10118],[10092,10078,10078,10093,10094,10086,10097,10097,10097,10116,10115,10109,10088,10089,10074,10070,10063,10076,10093,10099,10087],[10092,10055,10045,10042,10037,10041,10046,10043,10046,10054,10084,10094,10091,10073,10057,10063,10057,10063,10073,10093,10078],[10108,10049,10049,10054,10054,10070,10073,10084,10093,10096,10106,10115,10103,10087,10089,10062,10069,10073,10060,10081,10083],[10058,10034,10049,10058,10056,10038,10041,10051,10059,10068,10100,10095,10085,10066,10065,10057,10027,10034,10049,10051,10011],[10056,10038,10055,10070,10075,10057,10075,10083,10089,10089,10103,10104,10092,10083,10068,10053,10056,10049,10062,10014,9993],[10065,10034,10031,10032,10038,10034,10033,10033,10035,10045,10072,10085,10075,10065,10060,10061,10053,10046,10039,10045,10009],[10066,10037,10045,10058,10055,10064,10054,10062,10065,10064,10077,10079,10083,10065,10059,10054,10065,10046,10040,10038,10022],[10049,10030,10024,10028,10029,10032,10030,10038,10033,10058,10076,10073,10065,10057,10044,10044,10036,10036,10036,10032,9996],[10040,10026,10037,10045,10063,10069,10079,10089,10090,10085,10096,10087,10092,10067,10053,10053,10049,10039,10053,10041,10050],[10093,10021,10001,10016,10034,10061,10060,10064,10063,10067,10094,10090,10081,10065,10057,10043,10047,10042,10029,10028,10033],[10085,10032,10026,10050,10078,10095,10093,10108,10128,10115,10124,10113,10110,10090,10077,10062,10073,10047,10041,10052,10058],[10041,10024,10021,10038,10055,10055,10071,10088,10107,10097,10117,10104,10088,10066,10051,10036,10022,10029,10050,10062,10036],[10029,10010,10028,10057,10085,10087,10111,10135,10161,10153,10159,10148,10119,10094,10061,10040,10027,10045,10049,10057,10037],[10065,10003,10008,10021,10049,10068,10085,10104,10123,10123,10143,10135,10108,10081,10069,10051,10056,10049,10046,10043,10013],[10049,10040,10054,10082,10082,10109,10117,10141,10157,10174,10194,10182,10145,10123,10087,10061,10060,10053,10045,10048,10046],[10041,10043,10061,10062,10075,10072,10091,10100,10130,10150,10170,10147,10116,10086,10057,10035,10036,10035,10034,10046,10033],[10051,10059,10080,10105,10109,10109,10128,10148,10162,10181,10176,10160,10146,10108,10084,10066,10058,10053,10065,10050,10083],[10043,10062,10079,10092,10077,10075,10079,10081,10100,10115,10149,10140,10120,10096,10078,10066,10071,10058,10083,10081,10064],[10060,10061,10101,10100,10099,10095,10092,10103,10112,10123,10126,10115,10092,10081,10065,10054,10062,10086,10096,10094,10076],[10041,10080,10091,10099,10086,10063,10057,10077,10095,10101,10094,10082,10067,10053,10055,10066,10051,10078,10104,10098,10064],[10045,10078,10086,10102,10098,10086,10082,10107,10109,10127,10102,10085,10067,10059,10058,10064,10054,10078,10097,10076,10092],[10098,10089,10099,10091,10068,10065,10062,10075,10077,10077,10101,10090,10070,10055,10054,10062,10069,10079,10091,10081,10083],[10127,10106,10101,10115,10092,10094,10094,10094,10116,10118,10110,10096,10094,10057,10055,10078,10098,10124,10125,10132,10104],[10061,10074,10081,10099,10100,10082,10068,10064,10077,10076,10061,10049,10041,10029,10043,10070,10081,10107,10113,10083,10090],[10037,10040,10046,10072,10117,10107,10084,10073,10091,10118,10137,10089,10069,10064,10079,10102,10107,10057,10045,10028,9981]];
+  var flat = [].concat.apply([], G);
+  var sorted = flat.slice().sort(function(a,b){return a-b;});
+  var min = sorted[0], max = sorted[sorted.length-1];
+  // Excel percentile 50 (PERCENTILE.INC)
+  var n = sorted.length, rank = 0.5*(n-1), lo = Math.floor(rank), med = sorted[lo] + (sorted[Math.min(lo+1,n-1)]-sorted[lo])*(rank-lo);
+  var c1=[90,138,198], c2=[252,253,255], c3=[248,105,107];
+  function mix(a,b,t){return [0,1,2].map(function(i){return Math.round(a[i]+(b[i]-a[i])*t);});}
+  function col(v){ if(v<=med){var t=(med===min)?0:(v-min)/(med-min); return mix(c1,c2,t);} var u=(max===med)?1:(v-med)/(max-med); return mix(c2,c3,u); }
+  var cv = document.getElementById('hm'), ctx = cv.getContext('2d'), img = ctx.createImageData(21,41);
+  for (var r=0;r<41;r++) for (var c=0;c<21;c++){ var k=(r*21+c)*4, rgb=col(G[r][c]); img.data[k]=rgb[0]; img.data[k+1]=rgb[1]; img.data[k+2]=rgb[2]; img.data[k+3]=255; }
+  ctx.putImageData(img,0,0);
+  var sum = flat.reduce(function(a,b){return a+b;},0);
+  var haba = Math.max.apply(null, G.map(function(row){return Math.max.apply(null,row)-Math.min.apply(null,row);}));
+  var take = 0; for (var cc=0;cc<21;cc++){ var colv=G.map(function(row){return row[cc];}); take=Math.max(take, Math.max.apply(null,colv)-Math.min.apply(null,colv)); }
+  var items = [["平均値", Math.round(sum/flat.length)+" μm"],["最大値", max+" μm"],["最小値", min+" μm"],["差", (max-min)+" μm"],["幅反り", haba+" μm"],["丈反り", take+" μm"],["点数", "41 × 21 = 861"]];
+  var dl = document.getElementById('hmstats');
+  items.forEach(function(it){ var dt=document.createElement('dt'); dt.textContent=it[0]; var dd=document.createElement('dd'); dd.className='mono'; dd.textContent=it[1]; dl.appendChild(dt); dl.appendChild(dd); });
+})();
+</script>
