@@ -101,6 +101,7 @@ a{color:var(--accent)}
     <li><a href="#fixes">VBA から直した点</a></li>
     <li><a href="#dropped">移植しない機能</a></li>
     <li><a href="#verify">確かめたこと</a></li>
+    <li><a href="#launch">起動と終了の守り</a></li>
     <li><a href="#data">データの置き場所と運用</a></li>
     <li><a href="#field">現場で確かめてほしいこと</a></li>
   </ol>
@@ -113,7 +114,7 @@ a{color:var(--accent)}
   <div class="scale" aria-hidden="true"></div>
   <div class="status">
     <span class="pill ok">移植 完了</span>
-    <span class="pill ok">自動テスト 141件 すべて合格</span>
+    <span class="pill ok">自動テスト 188件 すべて合格</span>
     <span class="pill ok">旧ブックの出力とセル単位で突合</span>
     <span class="pill ok">オフライン動作（外部通信 0件）</span>
     <span class="pill warn">現場の PC・実データでの確認 待ち</span>
@@ -248,9 +249,28 @@ a{color:var(--accent)}
       <span class="how">いただいた SIKAHIKI・SIKAODR・SIKALOT で取り込み、表題・積合せ票を作成。</span></div>
     <div class="chk"><span class="what">画面と印刷ページ</span><span class="res">エラー 0・外部通信 0</span>
       <span class="how">外部への通信をすべて止めたブラウザで全画面・全印刷ページを開き、操作して確認。サーバーのログにもエラーなし。</span></div>
-    <div class="chk"><span class="what">自動テスト</span><span class="res">141 件 合格</span>
+    <div class="chk"><span class="what">起動と終了</span><span class="res">すべて想定どおり</span>
+      <span class="how">実際にプロセスを立てて確認：2つ同時に起動 → 1つだけ。版違い → 繋ぎっぱなしの接続があっても古いほうが止まり入れ替わる。強制終了のあと → ロックを掃除して起動。ブラウザでタブを閉じる → 10秒で終了しプロセスも残らない。再読込・画面の移動では終わらない。</span></div>
+    <div class="chk"><span class="what">自動テスト</span><span class="res">188 件 合格</span>
       <span class="how">VBA 互換の部品（Single 演算・Format$・Excel の丸め・セル代入の変換）から API・画面まで。Python 3.9 の文法でも読めることを確認。</span></div>
   </div>
+</section>
+
+<section id="launch">
+  <h2>起動と終了の守り（python-web-tools と同じ作り）</h2>
+  <p>窓の無いツールなので、タブを閉じても Python が残りがちです。残ったままだと、次の起動が古いプロセスを開いてしまいます。次の3つで防ぎます（版 1.1.0）。</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>場面</th><th>どうなるか</th></tr></thead>
+    <tbody>
+      <tr><td><b>多重起動</b>（アイコンを何回も押した）</td><td>起動すると最初に <code>data\runtime\app.lock</code> を取ります。取れるのは1つだけで、2回目以降は動いているほうの画面を開くだけです。1つ目が立ち上がり中なら最大20秒待ってから開きます。</td></tr>
+      <tr><td>ツールを入れ替えた（版が違う）</td><td>古いほうに終了を頼んでから起動し直します。古いほうが処理の途中なら止めず、古いほうを開きます。</td></tr>
+      <tr><td>強制終了・PC の電源断のあと</td><td>残ったロックは次の起動が掃除します。ポート 8733 を別のアプリが使っていれば 8734〜8742 を使います。</td></tr>
+      <tr><td><b>放置</b>：タブを閉じた</td><td>約8〜10秒で終了します。再読込・画面の移動では終わりません。</td></tr>
+      <tr><td>放置：ブラウザが落ちた（合図なし）</td><td>10分（<code>config\app.json</code> の <code>idle_exit_seconds</code>）で終了します。</td></tr>
+      <tr><td>終わらせないとき</td><td>処理中の操作があるうち／別のタブに切り替えた・最小化したタブがあるうち／一度も画面を開いていないとき。</td></tr>
+      <tr><td><b>スリープ明け</b></td><td>サーバは「スリープから戻った」と気づいて、そこから10分待ち直します。画面も戻ったことをすぐ伝えます。ツールが起動し直されていた画面には「再読込してください」、繋がらないときは「起動アイコンから起動し直してください」と出します。</td></tr>
+      <tr><td>終了ボタン</td><td>ほかの操作が処理中なら「中断して終了しますか？」と聞きます。終了時はブラウザの繋ぎっぱなしの接続も閉じ、6秒で止まらなければ確実に終わらせます。</td></tr>
+    </tbody></table></div>
 </section>
 
 <section id="data">
@@ -275,6 +295,7 @@ a{color:var(--accent)}
     <li><b>画像検査の画像</b>P00n の直下に <code>F_A_01.png</code> などの名前で保存されるか。表面の並び（上から C・B・A）が実物どおりか。</li>
     <li><b>並び替えの順序</b>判定語の並び（ふりがな順）が Excel と同じになるか。</li>
     <li><b>印刷</b>帳票・表題・積合せ票・目視チェックシートが、ラインのプリンタで1枚に収まるか。</li>
+    <li><b>スリープ明け・放置</b>画面を開いたまま PC をスリープさせ、戻ったあと再読込せずに操作を続けられるか。タブを閉じたあと、タスクマネージャーに pythonw が残らないか。</li>
     <li><b>並行稼働</b>しばらく同じロットを VBA と新しいツールの両方で処理し、直した点以外に違いが無いか。</li>
   </ul>
 </section>
