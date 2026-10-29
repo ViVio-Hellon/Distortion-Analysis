@@ -1,0 +1,282 @@
+<title>厚板校正・データ 移植計画</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 検査成績書のような左寄せ一段組 + 広い画面では左に目次。色は VBA の定盤カラースケール(青→白→赤)から取る */
+:root{
+  --bg:#f5f7f9; --paper:#ffffff; --ink:#1d2733; --muted:#5b6876; --line:#d6dde5; --soft:#eaf0f6;
+  --accent:#2f5f9e; --accent-ink:#ffffff; --cold:#5a8ac6; --mid:#fcfdff; --hot:#f8696b;
+  --ok:#2f7d4f; --ok-bg:#e3f2e8; --warn:#8a5a00; --warn-bg:#fdf1d6; --bad:#a3262a; --bad-bg:#fbe3e3; --info-bg:#e6eef8;
+  --f-body:"BIZ UDPGothic","Hiragino Sans","Meiryo",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono","BIZ UDGothic","Consolas",monospace;
+  --s1:.75rem; --s2:.875rem; --s3:1rem; --s4:1.2rem; --s5:1.5rem; --s6:2rem;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171d; --paper:#1a2129; --ink:#e3e9ef; --muted:#9aa8b6; --line:#2e3944; --soft:#222b35;
+  --accent:#7fa8de; --accent-ink:#0d1720; --cold:#5a8ac6; --mid:#e9eef4; --hot:#f07a7c;
+  --ok:#7fcf9c; --ok-bg:#183323; --warn:#e8bf6a; --warn-bg:#3a2d10; --bad:#f19a9c; --bad-bg:#3d1b1c; --info-bg:#1d2a3a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171d; --paper:#1a2129; --ink:#e3e9ef; --muted:#9aa8b6; --line:#2e3944; --soft:#222b35;
+  --accent:#7fa8de; --accent-ink:#0d1720; --cold:#5a8ac6; --mid:#e9eef4; --hot:#f07a7c;
+  --ok:#7fcf9c; --ok-bg:#183323; --warn:#e8bf6a; --warn-bg:#3a2d10; --bad:#f19a9c; --bad-bg:#3d1b1c; --info-bg:#1d2a3a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.75;margin:0}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s6);max-width:1240px;margin:0 auto;padding-block:var(--s5) 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (min-width:1080px){.wrap{grid-template-columns:220px minmax(0,1fr)}}
+nav.toc{font-size:13px;line-height:1.6}
+@media (min-width:1080px){nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);align-self:start;max-height:calc(100vh - 32px);overflow:auto}}
+nav.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:4px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--soft);color:var(--ink);outline:none}
+nav.toc .tt{font-weight:700;color:var(--ink);margin-bottom:6px;letter-spacing:.04em}
+main{min-width:0;display:grid;gap:var(--s6)}
+header.top{display:grid;gap:var(--s3)}
+.eyebrow{font-size:var(--s1);letter-spacing:.12em;color:var(--muted)}
+h1{font-size:clamp(1.6rem,3.2vw,2.3rem);line-height:1.3;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:var(--s5);margin:0 0 var(--s3);text-wrap:balance;padding-bottom:6px;border-bottom:2px solid var(--line)}
+h3{font-size:var(--s4);margin:var(--s4) 0 var(--s2);text-wrap:balance}
+h4{font-size:var(--s3);margin:0 0 6px}
+p{margin:0 0 var(--s2);max-width:74ch}
+section{min-width:0}
+.scale{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--cold),var(--mid) 50%,var(--hot));border:1px solid var(--line)}
+.status{display:flex;flex-wrap:wrap;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper);white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.info{background:var(--info-bg);color:var(--accent);border-color:transparent}
+.lead{font-size:1.05rem;max-width:76ch}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:var(--s4);min-width:0}
+.grid2{display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.55}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code,.mono{font-family:var(--f-mono);font-size:.88em}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;word-break:break-word}
+.tag{font-size:12px;padding:1px 7px;border-radius:4px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.tag.done{background:var(--ok-bg);color:var(--ok)}
+.tag.fix{background:var(--info-bg);color:var(--accent)}
+.tag.drop{background:var(--soft);color:var(--muted)}
+.tag.new{background:var(--warn-bg);color:var(--warn)}
+ul,ol{margin:0 0 var(--s2);padding-left:1.4em;max-width:78ch}
+li{margin:2px 0}
+.small{font-size:13px;color:var(--muted)}
+a{color:var(--accent)}
+
+/* 工程ガイド(画面の流れ) */
+.stepsline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;counter-reset:st}
+@media (max-width:900px){.stepsline{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}
+.st{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:4px;align-content:start;min-width:0}
+.st .no{display:flex;align-items:center;gap:8px;font-weight:700}
+.st .no b{font-family:var(--f-mono);font-weight:500;width:1.7rem;height:1.7rem;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-size:13px;flex:none}
+.st ul{font-size:13px;padding-left:1.1em;margin:0}
+.st .vba{font-size:12px;color:var(--muted)}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;margin-top:8px}
+.tool{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;font-size:13px;background:var(--paper)}
+.tool b{display:block;font-size:14px}
+
+/* 突合の結果 */
+.checks{display:grid;gap:8px}
+.chk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.chk .what{font-weight:700}
+.chk .how{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.chk .res{font-family:var(--f-mono);font-size:13px;color:var(--ok);white-space:nowrap}
+@media (max-width:520px){.chk{grid-template-columns:minmax(0,1fr)}.chk .res{white-space:normal}}
+.todo{display:grid;gap:8px;padding:0;list-style:none;max-width:none}
+.todo li{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:0 8px 8px 0;padding:8px 14px;margin:0}
+.todo li b{display:block}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="目次">
+  <div class="tt">目次</div>
+  <ol>
+    <li><a href="#summary">結論</a></li>
+    <li><a href="#screens">画面の全体像</a></li>
+    <li><a href="#mapping">機能対応表</a></li>
+    <li><a href="#fixes">VBA から直した点</a></li>
+    <li><a href="#dropped">移植しない機能</a></li>
+    <li><a href="#verify">確かめたこと</a></li>
+    <li><a href="#data">データの置き場所と運用</a></li>
+    <li><a href="#field">現場で確かめてほしいこと</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">VBA → Python（Flask + waitress）移植 ／ 完了報告　2026年10月29日</div>
+  <h1>厚板校正・データ（AIMライン）移植 完了報告</h1>
+  <div class="scale" aria-hidden="true"></div>
+  <div class="status">
+    <span class="pill ok">移植 完了</span>
+    <span class="pill ok">自動テスト 141件 すべて合格</span>
+    <span class="pill ok">旧ブックの出力とセル単位で突合</span>
+    <span class="pill ok">オフライン動作（外部通信 0件）</span>
+    <span class="pill warn">現場の PC・実データでの確認 待ち</span>
+  </div>
+  <p class="lead"><code>厚板校正・データ.xlsm</code> の業務を、ラインの PC の中だけで動く Web 画面に移しました。結果は VBA と同じになることを旧ブックの出力で確かめ、VBA の不具合はご指示いただいたものだけを直しています。ブランチ <code>claude/practical-hypatia-184wgs</code> にすべて push 済みです。</p>
+</header>
+
+<section id="summary">
+  <h2>結論</h2>
+  <div class="grid2">
+    <div class="panel">
+      <h4>できたこと</h4>
+      <ul>
+        <li>歪・板厚の解析（3D の板歪可視化つき）、GOT 補正値、校正記録、定盤ゼロ点、帳票と梱包振り分け、仕掛データ（引当・オーダー）、表題・積合せ票、目視チェックシートを移植しました。</li>
+        <li>新しく、画像検査の一覧（30枚をつないだ1枚＋枠の中の拡大）と、仕掛台帳（sqlite）のオンライン読込を加えました。</li>
+        <li>印刷はすべてブラウザの印刷ページ（A4・1ページに収める）です。ダウンロードは使いません。Excel 保存は設定した保存先フォルダへ書きます。</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4>動かす条件</h4>
+      <ul>
+        <li>Python 3.9 以上と Flask・waitress だけ（ほかは標準ライブラリ）。</li>
+        <li><code>start.bat</code>（または <code>Start.vbs</code>）で起動し、ブラウザで <code>127.0.0.1:8733</code> を開きます。最初に必要なものがそろっているかを確かめます。</li>
+        <li>データは PC ごとの SQLite（<code>data\</code>）に置きます。共有フォルダの DB を複数の PC で直接書くことはしません。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="screens">
+  <h2>画面の全体像（工程ガイド）</h2>
+  <p>上の工程バーを①から順に進めます。各工程の済・未はこの PC の記録から表示し、⑤のあとは「次のロットへ」で①に戻ります。順番の外の作業は右上の「管理」から開きます。</p>
+  <div class="stepsline">
+    <div class="st"><div class="no"><b>1</b>ロット・板</div>
+      <ul><li>DIRINFO2 からロット一覧（日付の新しい順）</li><li>板の一覧とファイルの有無、作業時刻</li><li>テスト材の切り替え</li></ul>
+      <div class="vba">VBA: ロット選択・板番号</div></div>
+    <div class="st"><div class="no"><b>2</b>歪・板厚</div>
+      <ul><li>対象板データ抽出（歪 41×21・板厚 3×3）</li><li>板歪可視化（3D）・歪算出位置</li><li>HIZUMI の印刷・Excel 保存</li><li><b>画像検査の一覧と拡大</b></li></ul>
+      <div class="vba">VBA: 歪タブ・歪算出位置表示</div></div>
+    <div class="st"><div class="no"><b>3</b>GOT補正</div>
+      <ul><li>マイクロメータ値から新しい補正値</li><li>「YES」で反映、変更履歴に追記</li></ul>
+      <div class="vba">VBA: UserForm2・変更履歴</div></div>
+    <div class="st"><div class="no"><b>4</b>帳票</div>
+      <ul><li>帳票出力・再カウント（セルの書き換え可）</li><li>梱包枚数指定と梱包確定</li><li>判定の補正（公差外・NG・高精度外れ…）</li><li>印刷・Excel 保存</li></ul>
+      <div class="vba">VBA: 帳票設定タブ・UserForm3</div></div>
+    <div class="st"><div class="no"><b>5</b>引当・積合せ</div>
+      <ul><li>仕掛データの取り込み（オンライン sqlite / オフライン テキスト）</li><li>この帳票のロットの引当</li><li>貼付け出力・簡易貼付け出力（表題・積合せ票・表題_2）</li></ul>
+      <div class="vba">VBA: 引当表作成・オーダー更新・UserForm3</div></div>
+  </div>
+  <div class="tools">
+    <div class="tool"><b>校正記録</b>校正値Load・Save・判定・月次 xlsx 保存</div>
+    <div class="tool"><b>定盤ゼロ点</b>DebugHizumiHosei 80×42 の統計と閾値以下のセル</div>
+    <div class="tool"><b>目視チェックシート</b>旧 高精度公差.xlsx と同じ用紙（A4 縦）</div>
+    <div class="tool"><b>設定</b>NAS・仕掛データ・Excel 保存先などの参照先</div>
+  </div>
+</section>
+
+<section id="mapping">
+  <h2>機能対応表（VBA → 新しいツール）</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>VBA の機能</th><th>新しいツール</th><th>状態</th></tr></thead>
+    <tbody>
+      <tr><td>ロット選択・板番号（DIRINFO2・ITAINFO・LOTINFO 読込）</td><td>① ロット・板</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>対象板データ抽出・寸法歪／板厚データ強制読込・歪解析・色付け・3D グラフ</td><td>② 歪・板厚（板歪可視化を同梱）、HIZUMI 印刷・Excel 保存</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>歪算出位置表示（LU…RD）</td><td>② の重ね表示</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>UserForm2（GOT 補正値）・変更履歴・重複整理</td><td>③ GOT補正</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>校正値Load / Save / 判定Only / 全クリア / 履歴保存</td><td>管理 › 校正記録</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>定盤ゼロ点データ出力</td><td>管理 › 定盤ゼロ点</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>帳票出力・帳票印刷設定・ロットNo変更・並び替え・抜取り・公差外・確保後・歪値修正・外観異常・再カウント</td><td>④ 帳票</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>UserForm3（梱包枚数指定・NG公差外・高精度外れ・積み上げ・高精度公差チェック・色設定）</td><td>④ 帳票の梱包欄・判定の補正</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>引当表作成・オーダー更新（sikahik / sikaodr テキスト）</td><td>⑤ 仕掛データ（オフライン）</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>—（python-web-tools の仕掛台帳 SIKAHIKI・SIKAODR・SIKALOT）</td><td>⑤ 仕掛データ（オンライン）</td><td><span class="tag new">追加</span></td></tr>
+      <tr><td>Test.frm（引当一覧の ListView）</td><td>⑤ 一覧を見る（絞り込みつき）</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>ロット検索・オーダー毎VC・シートコピー・表題書き写し・積合せ票発行・表題1枚で出力・直近Lot抜き取り</td><td>⑤ 表題・積合せ票（印刷ページ）</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>目視チェックシート印刷（外部ブック）</td><td>管理 › 目視チェックシート（紙面を同梱）</td><td><span class="tag done">移植済</span></td></tr>
+      <tr><td>—（P00n の F_/B_ 画像）</td><td>② 画像検査（30枚を1枚に、枠の中を拡大）</td><td><span class="tag new">追加</span></td></tr>
+      <tr><td>MsgBox / InputBox</td><td>画面内の確認・入力（答えがそろってから保存）</td><td><span class="tag done">置換</span></td></tr>
+      <tr><td>シート表示／非表示・ツール起動・時計</td><td>画面の切り替え</td><td><span class="tag done">置換</span></td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="fixes">
+  <h2>VBA から直した点（ご指示によるもの）</h2>
+  <p>原則は「VBA と同じ結果」です。次の点だけ、ご指示を受けて VBA の不具合を直しました。どれも README の「VBA から直した点」に同じ一覧があり、テストで確認しています。</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>対象</th><th>VBA の動き</th><th>直した後</th></tr></thead>
+    <tbody>
+      <tr><td>引当の実質数量（SS_CheckHIKMW）</td><td>先頭のロットが2行以上で調整なしのとき止まる</td><td>止まらずに計算</td></tr>
+      <tr><td>作業時間</td><td>2行目の開始と最終行の終了だけで計算（並び替えで変わる）。Single で約5.6分ずれる</td><td>全行の最早開始〜最遅終了を Double で（例 2874 → 2877分）</td></tr>
+      <tr><td>並び替え</td><td>BE〜BI 列（夜勤日付処理・日付・時刻）が行と一緒に動かない</td><td>一緒に動かす</td></tr>
+      <tr><td>外観異常</td><td>異常名が入っている板で2回目の再カウントが実行時エラー13</td><td>入っていれば聞かずに飛ばす</td></tr>
+      <tr><td>校正判定</td><td>巾D・対角G の上限超えを巾C・丈B の値で判定</td><td>各項目の値で判定</td></tr>
+      <tr><td>NG公差外チェック・高精度外れ</td><td>判定語の一部を置き換え「ｽﾄｱ(不良)」などができる。板厚だけ・歪だけ N では書き換えない</td><td>語ごと置き換える。どれか1つでも N なら廃棄／不良に</td></tr>
+      <tr><td>梱包枚数指定</td><td>高精度が余ると中精度の梱包枠が高精度の行に重なる</td><td>警告は出し、高精度の行を飛ばして振り分け</td></tr>
+      <tr><td>高精度公差</td><td>9〜11mm が式で ±0.5%（11mm は ±0.06）</td><td>板厚補正値シートの表（8〜12mm は ±0.05）</td></tr>
+      <tr><td>GOT補正</td><td>「確認」のときだけ中央の閾値が 0.005001</td><td>どれも 0.005</td></tr>
+      <tr><td>引当一覧（テキスト）</td><td>日付が米国式に読まれ化ける（旧ブックで約50件）。受注枚数が常に空。引当TOTAL を 577 文字目から読む</td><td>年/月/日で読む。受注枚数を読む。5277 文字目から読む</td></tr>
+      <tr><td>オーダー一覧（テキスト）</td><td>2084行目より下は数値・日付が文字のまま</td><td>全行に同じ書式</td></tr>
+      <tr><td>表題の輸出判定</td><td>表題は7社を完全一致、積合せ票は4社を部分一致</td><td>積合せ票の決まりにそろえた</td></tr>
+      <tr><td>表題のサイズ</td><td>寸法が無いと「××」</td><td>空欄</td></tr>
+      <tr><td>仕掛台帳のロット寸法</td><td>—（オンライン読込は新規）</td><td>ロット番号 → 検査番号 → 元ロット（末尾0）の順で SIKALOT を引く</td></tr>
+    </tbody></table></div>
+  <p class="small">ほかに、結果は同じで取り違えだけを防ぐ作りにしたもの：ロット一覧を作った後に DIRINFO2 が書き換わっても別フォルダを読まない（フォルダ番号とロット文字列で照合）、LOTINFO の配列の意味を正しい方にそろえた。</p>
+</section>
+
+<section id="dropped">
+  <h2>移植しない機能（ご指示によるもの）</h2>
+  <ul>
+    <li>梱包実績日報（<code>C:\実績日報表.xlsx</code>）</li>
+    <li>日報・引継ぎ用（日報の重量計算を含む）</li>
+    <li>重量計算（UserForm5）</li>
+    <li>シートコピー（表題に済の丸印・TP提出の文字）</li>
+    <li>検査画像ビューア（UserFormSS：1枚ずつ表示・印刷・古い画像の削除）</li>
+    <li>呼び出し元のない処理（32件）と、仕掛一覧（sikalot。呼び出し元もシートも無い放棄コード）</li>
+  </ul>
+</section>
+
+<section id="verify">
+  <h2>確かめたこと</h2>
+  <div class="checks">
+    <div class="chk"><span class="what">帳票（AIM実績）</span><span class="res">711 セル一致</span>
+      <span class="how">旧ブックのロット H892A50 の帳票と、梱包確定まで同じ操作をしてセル単位で比較。違うのは直した作業時間の1セル（2874 → 2877）だけ。</span></div>
+    <div class="chk"><span class="what">引当一覧（テキスト）</span><span class="res">1,432 行 × 136 列 一致</span>
+      <span class="how">旧ブックのシートから引当ファイルを組み立て直して読み、実質引当の計算列まで比較。直した日付・受注枚数だけは正しい値で一致。</span></div>
+    <div class="chk"><span class="what">オーダー一覧（テキスト）</span><span class="res">3,258 行 × 50 列 一致</span>
+      <span class="how">2084行目より下は、直した書式で比較。</span></div>
+    <div class="chk"><span class="what">表題・積合せ票・公差外の作業域</span><span class="res">全セル 一致</span>
+      <span class="how">値に加えてフォント・文字サイズ・配置・罫線・結合まで比較（疑似引当・中精度3梱包の状態）。</span></div>
+    <div class="chk"><span class="what">校正記録・GOT 補正値</span><span class="res">一致</span>
+      <span class="how">旧ブックと AIM.xlsx の校正記録を判定し直して同じ結果。補正値と変更履歴の取り込み。</span></div>
+    <div class="chk"><span class="what">仕掛台帳（実データ）</span><span class="res">1,531 件・5,921 件を約1.4秒</span>
+      <span class="how">いただいた SIKAHIKI・SIKAODR・SIKALOT で取り込み、表題・積合せ票を作成。</span></div>
+    <div class="chk"><span class="what">画面と印刷ページ</span><span class="res">エラー 0・外部通信 0</span>
+      <span class="how">外部への通信をすべて止めたブラウザで全画面・全印刷ページを開き、操作して確認。サーバーのログにもエラーなし。</span></div>
+    <div class="chk"><span class="what">自動テスト</span><span class="res">141 件 合格</span>
+      <span class="how">VBA 互換の部品（Single 演算・Format$・Excel の丸め・セル代入の変換）から API・画面まで。Python 3.9 の文法でも読めることを確認。</span></div>
+  </div>
+</section>
+
+<section id="data">
+  <h2>データの置き場所と運用</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>データ</th><th>場所</th><th>扱い</th></tr></thead>
+    <tbody>
+      <tr><td>検査データ（DIRINFO2・ITAINFO・LOTINFO・JYOUBAN・ITAATSU・画像）</td><td><code>\\NLM-LANDISK\disk1\Data</code></td><td>DB に取り込まず、操作のたびに読み直す</td></tr>
+      <tr><td>仕掛データ</td><td>オンライン: 仕掛台帳 sqlite（<code>\\nlmsrvngy03\Read\【New】仕掛\台帳</code>）／オフライン: <code>sikahik・sikaodr&lt;日付&gt;.txt</code></td><td>設定「自動」で、台帳に届けば sqlite、届かなければテキスト。取り込んだ一覧は PC に残る</td></tr>
+      <tr><td>GOT 補正値・変更履歴・校正記録・帳票・表題など</td><td>PC ごとの SQLite（<code>data\</code>）</td><td>画面を開いた後にほかで変わっていたら、読み直してからやり直すよう知らせる</td></tr>
+      <tr><td>校正記録の月次 xlsx</td><td><code>C:\校正履歴</code> と NAS（VBA と同じ2か所）</td><td>校正値Save のたびに保存</td></tr>
+      <tr><td>帳票・HIZUMI の Excel 保存</td><td>設定の「Excel 保存先」</td><td>種類ごとのフォルダに保存</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="field">
+  <h2>現場で確かめてほしいこと</h2>
+  <p>ここまではいただいた資料と旧ブックで確かめました。次は現場の PC と本番のデータでしか確かめられません。</p>
+  <ul class="todo">
+    <li><b>ラインの PC で起動できるか</b>Python と Flask・waitress の版、<code>start.bat</code> の起動確認、設定画面の「いまの参照先を確かめる」。</li>
+    <li><b>本番の仕掛台帳フォルダ</b>オンライン読込と、SIKALOT にロットの寸法が載っているか（いただいた台帳では引当1,531件のうち寸法が取れるのは639件）。</li>
+    <li><b>画像検査の画像</b>P00n の直下に <code>F_A_01.png</code> などの名前で保存されるか。表面の並び（上から C・B・A）が実物どおりか。</li>
+    <li><b>並び替えの順序</b>判定語の並び（ふりがな順）が Excel と同じになるか。</li>
+    <li><b>印刷</b>帳票・表題・積合せ票・目視チェックシートが、ラインのプリンタで1枚に収まるか。</li>
+    <li><b>並行稼働</b>しばらく同じロットを VBA と新しいツールの両方で処理し、直した点以外に違いが無いか。</li>
+  </ul>
+</section>
+</main>
+</div>
