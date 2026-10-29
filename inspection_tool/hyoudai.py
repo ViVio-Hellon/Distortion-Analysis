@@ -179,13 +179,19 @@ def lot_search(cho: Sheet, hiki: Optional[ListSheet], kg: Sheet) -> None:
                 kg.put(row, 103, hiki.get(a, 4))
                 kg.put(row, 104, hiki.get(a, 107))
                 kg.put(row, 105, hiki.get(a, 109))
-                kg.set(row, 106, size_text(hiki.get(a, 75), hiki.get(a, 76), hiki.get(a, 77)))
+                size = size_text(hiki.get(a, 75), hiki.get(a, 76), hiki.get(a, 77))
+                if size == "":
+                    # 仕掛台帳(SIKALOT)にロットが無い(検査を終えて台帳から外れた)ときは、帳票の
+                    # 製造板厚・板幅・板丈(I〜K 列。LOTINFO.csv の 11〜13 番目)で補う(利用者の指示)
+                    size = size_text(cho.get(2, 9), cho.get(2, 10), cho.get(2, 11))
+                kg.set(row, 106, size)
 
 
 def size_text(t: Any, w: Any, l: Any) -> str:
     """`Format$(板厚,"0.0") & "×" & Format$(板幅,"0") & "×" & Format$(板丈,"0")`
 
     寸法が3つとも無いとき VBA は「××」になるが、利用者の指示で空にする(仕掛台帳にロットの無いとき)。
+    そのときは呼び出し側(lot_search)が帳票の製造寸法で補う。
     """
     if all(v is None or v == "" for v in (t, w, l)):
         return ""

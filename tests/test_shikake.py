@@ -201,6 +201,18 @@ class ファイルの終わり(unittest.TestCase):
         self.assertEqual(len(loaded.rows), 1)
 
 
+class オーダーの板厚と板幅(unittest.TestCase):
+    def test_欄の全体を読む(self):
+        """VBA は Mid(58, 4)・Mid(67, 5) で 1.5mm を 1、53.5 を 53 にしていた(利用者の指示で直す)。"""
+        ln = Line(5000)
+        ln.put(2, 8, "65015034")
+        ln.put(57, 8, "0001.500")
+        ln.put(66, 8, "00053.50")
+        ln.put(75, 8, "000000.0")
+        rows = sk.parse_order_text("見出し\r\n" + str(ln) + "\r\n", TODAY)
+        self.assertEqual((rows[0][5], rows[0][6], rows[0][7]), (1.5, 53.5, 0.0))
+
+
 class 日付の変換(unittest.TestCase):
     def test_月日年として読めるものだけ日付(self):
         self.assertEqual(sk.us_cell_value("10/11/22", TODAY), dt.datetime(2022, 10, 11))

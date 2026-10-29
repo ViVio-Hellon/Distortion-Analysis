@@ -165,6 +165,28 @@ class サイズ(unittest.TestCase):
         self.assertEqual(hd.size_text(10.0, "1528", 3053.0), "10.0×1528×3053")
 
 
+    def _lot_search(self, t, w, l):
+        cho = Sheet("帳票")
+        cho.put(2, 4, "H892A50")
+        cho.put(2, 28, "高精度")
+        cho.put(2, 9, 10.0)          # 製造板厚・板幅・板丈(LOTINFO.csv の 11〜13 番目)
+        cho.put(2, 10, 1528.0)
+        cho.put(2, 11, 3053.0)
+        row = [None] * 136
+        row[1], row[2] = "80407141", "H892A50"
+        row[74], row[75], row[76] = t, w, l
+        hiki = hd.ListSheet("引当一覧", [f"h{i}" for i in range(1, 137)], [row])
+        kg = Sheet("公差外")
+        hd.lot_search(cho, hiki, kg)
+        return kg.get(1, 106)
+
+    def test_仕掛台帳にロットが無ければ帳票の製造寸法で補う(self):
+        self.assertEqual(self._lot_search(None, None, None), "10.0×1528×3053")
+
+    def test_引当一覧に寸法があればそちら(self):
+        self.assertEqual(self._lot_search(12.0, 1250.0, 2500.0), "12.0×1250×2500")
+
+
 class 積合せ票の分かれ道(unittest.TestCase):
     def slip(self, **cells):
         kg = Sheet("公差外")
