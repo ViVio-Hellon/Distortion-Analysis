@@ -32,6 +32,21 @@ def _yymmdd(v):
     return v.replace("/", "")
 
 
+def correct_date(v):
+    """旧ブックの日付の列の値 → 年/月/日 で読んだ正しい値。(値, 直ったか)"""
+    if v is None or v == "":
+        return v, 0
+    raw = _yymmdd(v)
+    if len(raw) == 6 and raw.isdigit():
+        try:
+            yy = int(raw[:2])
+            d = dt.datetime(2000 + yy if yy < 30 else 1900 + yy, int(raw[2:4]), int(raw[4:]))
+        except ValueError:
+            return v, 0
+        return d, int(isinstance(v, dt.datetime))
+    return v, 0
+
+
 class Line:
     def __init__(self, n):
         self.buf = [" "] * n
@@ -93,13 +108,20 @@ class 旧ブックと同じ(unittest.TestCase):
         rows = sk.parse_hiki_text(text, TODAY)
         self.assertEqual(len(rows), last - 1)
         diff = []
+        fixed_dates = 0
         for i, row in enumerate(rows, start=2):
             for c in range(1, 137):
                 want = s.get((i, c))
+                if c == 13 and want is None:
+                    want = ""                    # 受注枚数: VBA は読まず空。直したので Trim した文字
+                if sk.HIKI_COLS[c - 1][1] == sk.DATE_FMT:
+                    want, changed = correct_date(want)
+                    fixed_dates += changed
                 got = row[c - 1]
                 if want != got:
                     diff.append((i, c, sk.HIKI_HEADERS[c - 1], want, got))
         self.assertEqual(diff[:10], [])
+        self.assertGreater(fixed_dates, 40)      # 米国式で化けていた日付(約50件)が直る
         self.assertEqual([s.get((1, c)) for c in range(1, 137)], sk.HIKI_HEADERS)
 
     def test_オーダー一覧(self):
@@ -108,11 +130,16 @@ class 旧ブックと同じ(unittest.TestCase):
         text = "見出し(捨てられる行)\r\n" + "\r\n".join(order_line(s, r) for r in range(2, last + 1)) + "\r\n"
         rows = sk.parse_order_text(text, TODAY)
         self.assertEqual(len(rows), last - 1)
-        diff = [(i, c, s.get((i, c)), row[c - 1]) for i, row in enumerate(rows, start=2)
-                for c in range(1, 51) if s.get((i, c)) != row[c - 1]]
+        def want(i, c):
+            v = s.get((i, c))
+            if i > sk.ORDER_FORMAT_ROWS:          # VBA は 2084 行目より下に書式を付けず文字のままだった(直した)
+                return sk.to_cell(v, sk.ORDER_FORMAT[str(sk.ORDER_COLS[c - 1][2])[-1]], TODAY)
+            return v
+        diff = [(i, c, want(i, c), row[c - 1]) for i, row in enumerate(rows, start=2)
+                for c in range(1, 51) if want(i, c) != row[c - 1]]
         self.assertEqual(diff[:10], [])
-        self.assertEqual(rows[0][5], 3.0)          # 2084 行目までは数値
-        self.assertEqual(rows[2085 - 2][5], "002.")  # それより下は文字のまま
+        self.assertEqual(rows[0][5], 3.0)
+        self.assertEqual(rows[2085 - 2][5], 2.0)   # VBA では "002." の文字のままだった
 
 
 class 実質引当の計算(unittest.TestCase):

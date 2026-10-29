@@ -5,7 +5,8 @@
 - 区分: 板幅(ロット選択時の表示 "0.0")が 1235 以下 → 1×2、1505 以下 → 4×8、それより大 → 5×10
 - レーザー: ITAATSU 点7・8・9(X=+1516.5)/1000 = 北ｴｯｼﾞ・ｾﾝﾀｰ・南ｴｯｼﾞ
 - 新補正値 = 現補正値 − (レーザー − ﾏｲｸﾛﾒｰﾀ)、誤差 = レーザー − ﾏｲｸﾛﾒｰﾀ
-- 誤差が ±0.005 を超えたら赤字・警告(「確認」で読み直したときだけ中央の上限が 0.005001)
+- 誤差が ±0.005 を超えたら赤字・警告(VBA は「確認」で読み直したときだけ中央の上限が 0.005001 だった。
+  利用者の指示で、どのボタンでも 0.005 にそろえた)
 
 VBA は表示用の文字列("0.000")どうしを引き算していた。ここも同じ文字列から計算する。
 """
@@ -36,7 +37,6 @@ CLASSES = {
 }
 
 TOL = 0.005
-TOL_CENTER_RELOAD = 0.005001
 
 
 class GotError(ValueError):
@@ -144,8 +144,7 @@ def calculate(p: Panel, micro: tuple[Any, Any, Any], *, reload: bool = False) ->
     p.err_south = f3(vc.to_double(p.laser_south) - m3)
     e = [vc.to_double(p.err_north), vc.to_double(p.err_center), vc.to_double(p.err_south)]
     p.red = tuple(x > TOL or x < -TOL for x in e)  # type: ignore[assignment]
-    center_hi = TOL_CENTER_RELOAD if reload else TOL
-    if e[0] > TOL or e[1] > center_hi or e[2] > TOL or e[0] < -TOL or e[1] < -TOL or e[2] < -TOL:
+    if e[0] > TOL or e[1] > TOL or e[2] > TOL or e[0] < -TOL or e[1] < -TOL or e[2] < -TOL:
         p.message = "誤差±0.005超え"
     return p
 

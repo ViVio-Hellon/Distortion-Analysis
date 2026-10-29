@@ -185,12 +185,49 @@ class 判定補正(unittest.TestCase):
         self.assertFalse(ro.ng_check(ws, ro.new_form(), Asker([False])))
         self.assertEqual(ws.get(3, 28), "高精度")
 
-    def test_高精度外れは部分置換で中精度へ(self):
+    def test_高精度外れで中精度へ(self):
         ws = self.rows()
         ro.mid_precision(ws, ro.new_form(), Asker([True]))
         self.assertEqual(ws.get(4, 28), "中精度")
         self.assertEqual(ws.get(4, 25), "厚・歪公差外")
         self.assertEqual(ws.fmt[(4, 12)]["bg"], "FAC800")
+
+    def test_判定語は語ごと置き換える(self):
+        """VBA は語の一部を置き換えて「ｽﾄｱ(不良)」「中精度(ｽﾎﾟｯﾄ)」を作っていた(利用者の指示で直した)。"""
+        ws = sheet_with([{1: 1, 28: "ｽﾄｱ(製品)", 30: "N"}, {1: 2, 28: "製品", 31: "N"}, {1: 3, 28: "中精度", 39: "N"}])
+        ro.ng_check(ws, ro.new_form(), Asker([True]))
+        self.assertEqual([ws.get(r, 28) for r in (2, 3, 4)], ["ｽﾄｱ(製品)", "不良", "廃棄"])
+        ws = sheet_with([{1: 1, 28: "廃棄(ｽﾎﾟｯﾄ)", 30: "M"}, {1: 2, 28: "廃棄", 40: "M"}])
+        ro.mid_precision(ws, ro.new_form(), Asker([True]))
+        self.assertEqual([ws.get(r, 28) for r in (2, 3)], ["廃棄(ｽﾎﾟｯﾄ)", "中精度"])
+
+    def test_板厚だけ歪だけのNでも廃棄に(self):
+        """VBA は板厚だけ・歪だけ N では判定を書き換えなかった(利用者の指示で直した)。"""
+        form = ro.new_form()
+        form["cb2"] = False
+        ws = sheet_with([{1: 1, 28: "高精度", 30: "N"}, {1: 2, 28: "高精度", 40: "N"},
+                         {1: 3, 28: "高精度", 30: "N", 39: "N"}, {1: 4, 28: "高精度", 30: "H"}])
+        ro.ng_check(ws, form, Asker([True]))
+        self.assertEqual([ws.get(r, 28) for r in (2, 3, 4, 5)], ["廃棄", "廃棄", "廃棄", "高精度"])
+
+    def test_高精度が余っていても中精度の梱包枠は重ならない(self):
+        """VBA は高精度を飛ばさず、中精度の枠が高精度の行に重なっていた(利用者の指示で直した)。"""
+        ws = sheet_with([{1: n, 28: "高精度"} for n in (1, 2, 3)] + [{1: n, 28: "中精度"} for n in (4, 5)])
+        form = ro.new_form()
+        form["H"] = ["1", "2", "0", "0", "0", "0"]      # 高精度 3 枚のうち 1 枚が余り
+        form["M"] = ["0", "2", "0", "0", "0", "0"]
+        ask = Asker()
+        ro.pack_confirm(ws, form, ask)
+        self.assertIn("高精度が余っています。", ask.notices)
+        self.assertEqual(ws.get(6, 29), "[No.1]")       # 中精度の梱包は 5・6 行目(高精度3行の後)
+        self.assertIsNone(ws.get(3, 29))
+
+    def test_高精度の板厚公差はシートの表(self):
+        """VBA の式では 11mm が ±0.06 になっていた。板厚補正値シートの表(8〜12mm は ±0.05)に合わせた。"""
+        ws = sheet_with([{1: 1, 9: 11, 12: 10.95, 13: 11.05, 22: 0.1, 23: 0.1, 28: "製品"}])
+        lim = ro.high_tolerance_check(ws)
+        self.assertEqual((lim["k_min"], lim["k_max"]), (10.95, 11.05))
+        self.assertEqual(ws.get(2, 28), "高精度")
 
     def test_高精度公差チェック(self):
         ws = sheet_with([{1: 1, 9: 10, 12: 9.95, 13: 10.05, 22: 0.3, 23: 0.39, 28: "製品"},

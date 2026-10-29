@@ -35,10 +35,14 @@ class 区分と計算(unittest.TestCase):
         self.assertEqual(p.message, "ﾏｲｸﾛﾒｰﾀ測定値を入力してください")
         self.assertEqual(p.new_north, "")
 
-    def test_確認ボタンは中央の上限だけ0_005001(self):
-        p = got.build_panel(dict(got.INITIAL_VALUES), "5x10", "1528.0", LASER)
-        got.calculate(p, ("9.969", "10.017", "9.965"), reload=True)   # 中央の誤差 0.005
-        self.assertEqual(p.message, "")
+    def test_確認ボタンも同じ閾値(self):
+        """VBA は「確認」のときだけ中央の上限が 0.005001 だった(利用者の指示で 0.005 にそろえた)。"""
+        for reload in (True, False):
+            p = got.build_panel(dict(got.INITIAL_VALUES), "5x10", "1528.0", LASER)
+            got.calculate(p, ("9.969", "10.017", "9.965"), reload=reload)
+            q = got.build_panel(dict(got.INITIAL_VALUES), "5x10", "1528.0", LASER)
+            got.calculate(q, ("9.969", "10.016", "9.965"), reload=reload)    # 中央の誤差 0.006
+            self.assertEqual((p.message, bool(q.message)), ("", True), reload)
 
     def test_YESの判定(self):
         self.assertTrue(got.is_yes("YES") and got.is_yes("yes"))

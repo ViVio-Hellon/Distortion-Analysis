@@ -532,6 +532,12 @@ def _blank_y(y: Any) -> bool:
         return False
 
 
+# NG公差外チェックで書き換える判定語(語ごと。ほかの語 ｽﾄｱ(製品)・廃棄(ｽﾎﾟｯﾄ)・異常 などはそのまま)
+NG_WORDS = {"高精度": "廃棄", "中精度": "廃棄", "製品": "不良", "判定待ち": "不良"}
+# 高精度外れで中精度に書き換える判定語
+MID_WORDS = ("高精度", "廃棄", "製品", "判定待ち")
+
+
 # --- 公差外のマーク -----------------------------------------------------------
 
 
@@ -611,30 +617,33 @@ def ng_check(ws: Sheet, form: dict[str, Any], ask: Asker) -> bool:
         if use_fill:
             ws.fill(i, 25, color)
 
+    # 利用者の指示で VBA から2点直した:
+    # - VBA は判定語の一部を置き換えたため「ｽﾄｱ(不良)」など集計に入らない語ができた → 語ごと置き換える
+    # - VBA は板厚だけ・歪だけ N のときは判定を書き換えなかった(両方 N でも色付けが外れていると書き換えない)
+    #   → 板厚・歪・寸法のどれかが N なら書き換える(確認の文「測定値がNGの時 判定を廃棄に書き換えます」どおり)
     def replace(i: int) -> None:
-        v = ws.get(i, 28)
-        for a, b in (("高精度", "廃棄"), ("製品", "不良"), ("中精度", "廃棄"), ("判定待ち", "不良")):
-            ws.set(i, 28, vba_replace(v, a, b))
-            v = ws.get(i, 28)
+        ws.set(i, 28, NG_WORDS.get(cstr(ws.get(i, 28)), ws.get(i, 28)))
         ws.font_color(i, 28, RED)
 
     for i in range(2, last + 1):
         wa = _any_eq(ws, i, (30, 31), "N")
         hz = _any_eq(ws, i, (39, 40), "N")
+        ng = False
         if _any_eq(ws, i, (33, 34, 35, 36), "N"):
             col = next((dst for src, dst in zip((33, 34, 35, 36), (16, 17, 18, 19)) if eq(ws.get(i, src), "N")), 0)
             fmt(i, col)
             judgment(i, "寸法公差外")
-            replace(i)
+            ng = True
         for src, dst, text in ((30, 12, "板厚公差外"), (31, 13, "板厚公差外"), (39, 22, "歪公差外"),
                                (40, 23, "歪公差外"), (41, 24, "歪公差外")):
             if eq(ws.get(i, src), "N"):
                 fmt(i, dst)
                 judgment(i, text)
+                ng = True
         if wa and hz:
             judgment(i, "厚・歪公差外")
-            if form["cb2"]:
-                replace(i)
+        if ng:
+            replace(i)
     return True
 
 
@@ -645,11 +654,10 @@ def mid_precision(ws: Sheet, form: dict[str, Any], ask: Asker) -> bool:
     if not ask.yes_no("判定を書き換えますか？\n測定値が中精度公差内の時\n判定を中精度に書き換えます"):
         return False
 
+    # VBA は判定語の一部を置き換えたため「中精度(ｽﾎﾟｯﾄ)」「ｽﾄｱ(中精度)」ができた → 語ごと置き換える(利用者の指示)
     def replace(i: int) -> None:
-        v = ws.get(i, 28)
-        for a, b in (("高精度", "中精度"), ("廃棄", "中精度"), ("製品", "中精度"), ("判定待ち", "中精度")):
-            ws.set(i, 28, vba_replace(v, a, b))
-            v = ws.get(i, 28)
+        if cstr(ws.get(i, 28)) in MID_WORDS:
+            ws.set(i, 28, "中精度")
         ws.font_color(i, 28, BROWN)
 
     for i in range(2, last + 1):
@@ -668,6 +676,10 @@ def mid_precision(ws: Sheet, form: dict[str, Any], ask: Asker) -> bool:
     return True
 
 
+# 板厚補正値シートの「高精度板厚(mm) / 公差(mm)」の表(8〜12 は範囲。表に無い板厚は ±0.5% の式)
+HIGH_TOLERANCE = {15: 0.08, 16: 0.08, 18: 0.09, 20: 0.10, 22: 0.10, 25: 0.12, 30: 0.15}
+
+
 def high_tolerance_check(ws: Sheet) -> dict[str, float]:
     """高精度公差チェック(UserForm3.CommandButton13)"""
     last = end_row(ws)
@@ -678,14 +690,13 @@ def high_tolerance_check(ws: Sheet) -> dict[str, float]:
     k_max = vc.excel_roundup(t + t * 0.005, 2)
     t_min = vc.excel_rounddown(t - t * 0.01, 2)
     t_max = vc.excel_roundup(t + t * 0.01, 2)
-    if t in (8, 12):
-        k_min, k_max = t - 0.05, t + 0.05
-    elif t in (15, 16):
-        k_min, k_max = t - 0.08, t + 0.08
-    elif t == 22:
-        k_min, k_max = t - 0.1, t + 0.1
-    elif t == 25:
-        k_min, k_max = t - 0.12, t + 0.12
+    # 高精度の板厚公差は板厚補正値シートの表に合わせる(利用者の指示で修正)。VBA の式は 8・12mm だけを
+    # ±0.05 にしていたため、表で ±0.05 の 9〜11mm が ±0.5% の切り上げ(11mm は ±0.06)になっていた。
+    k_tol = HIGH_TOLERANCE.get(t)
+    if k_tol is None and 8 <= t <= 12:
+        k_tol = 0.05
+    if k_tol is not None:
+        k_min, k_max = t - k_tol, t + k_tol
     if t in (8, 9, 10, 12):
         t_min, t_max = t - 0.1, t + 0.1
     elif t == 13:
@@ -913,6 +924,10 @@ def pack_confirm(ws: Sheet, form: dict[str, Any], ask: Asker) -> None:
                     ws.column_style(29, 29, al="c")
         else:
             ask.info("高精度が余っています。" if group == "H" else "中精度が余っています。")
+            if group == "H":
+                # VBA は高精度の行を飛ばさず、中精度の梱包枠が高精度の行に重なっていた(利用者の指示で修正)。
+                # 高精度の全枚数(余り+各梱包)の行を飛ばしてから中精度を振り分ける。
+                x += sum(vc.cint(_cap(c)) for c in caps[:6])
 
 
 def border_reset(ws: Sheet) -> None:

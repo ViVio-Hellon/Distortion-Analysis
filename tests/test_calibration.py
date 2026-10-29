@@ -72,15 +72,14 @@ class 判定の規則(unittest.TestCase):
         self.assertAlmostEqual(s.get(9, 4), 1528.0 - 1528.4)
         self.assertEqual(s.styles["D9"]["color"], cal.RED)
 
-    def test_巾Dの上限超えは巾Cの値で判定する_VBAのまま(self):
+    def test_上限超えは各項目の値で判定する(self):
+        """VBA は巾D で巾C を、対角G で丈B を見ていた(利用者の指示で直した)。"""
         s = self.base()
         s.set(9, 3, 1529.0)      # 巾C は上限内
         s.set(9, 5, 1530.0)      # 巾D は上限(1529.2)超え
         cal.judge(s)
-        self.assertIsNone(s.get(9, 6))   # VBA では差が書かれない
-        s.set(9, 3, 1530.0)
-        cal.judge(s)
         self.assertAlmostEqual(s.get(9, 6), abs(1529.2 - 1530.0))
+        self.assertEqual(s.get(9, 4), "○")
 
     def test_レーザー値が空の行は判定欄にハイフン(self):
         s = self.base()

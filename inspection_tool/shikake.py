@@ -81,14 +81,16 @@ C = {
 }
 
 # 位置そのまま(T=Trim する / R=そのまま): (列, 開始, 長さ, Trim)
+# 利用者の指示で VBA から直した: 受注枚数(13列)は VBA では読まず常に空 → Mid(353,7)。
+# HTOTAL(18列)は VBA では Mid(577,1) を読んでいた(コメントの位置は 5277)→ Mid(5277,1)。
 HIKI_FIELDS: list[tuple[int, int, int, bool]] = [
     (1, 1, 10, True), (2, 11, 10, True), (3, 21, 10, True), (4, 31, 10, True), (5, 41, 10, True),
     (6, 152, 8, True), (7, 321, 20, True), (8, 71, 5, True), (9, 76, 6, True), (10, 82, 8, True),
-    (11, 90, 8, True), (12, 98, 8, True), (14, 360, 8, True),
+    (11, 90, 8, True), (12, 98, 8, True), (13, 353, 7, True), (14, 360, 8, True),
     (73, 584, 5, True), (74, 589, 6, True), (75, 595, 8, False), (76, 603, 8, False), (77, 611, 8, False),
     (78, 619, 8, True), (80, 1151, 2, False), (38, 941, 10, False), (85, 3165, 8, False), (87, 3173, 8, False),
     (89, 3189, 8, False),
-    (16, 646, 1, True), (17, 5276, 1, True), (18, 577, 1, True), (21, 3693, 3, True), (22, 3704, 8, True),
+    (16, 646, 1, True), (17, 5276, 1, True), (18, 5277, 1, True), (21, 3693, 3, True), (22, 3704, 8, True),
     (23, 3712, 8, True), (25, 3720, 8, True), (26, 3691, 1, True), (27, 3690, 1, True),
     (50, 3287, 8, False), (51, 3294, 8, False), (52, 3302, 8, False), (53, 3309, 8, False), (54, 3317, 8, False),
     (55, 3324, 8, False), (56, 3332, 8, False), (57, 3339, 8, False), (58, 3347, 8, False), (59, 3354, 8, False),
@@ -354,8 +356,15 @@ def us_cell_value(s: str, today: dt.date) -> Any:
     return s
 
 
+_YYMMDD = re.compile(r"^\s*(\d{2})/(\d{2})/(\d{2})\s*$")
+
+
 def to_cell(v: Any, fmt: str, today: dt.date) -> Any:
-    """1つの値をセルに書いたときの値。文字列の列では "" も "" のまま残る。"""
+    """1つの値をセルに書いたときの値。文字列の列では "" も "" のまま残る。
+
+    日付の列の "yy/mm/dd"(引当ファイルの YYMMDD)は 年/月/日 として日付にする。VBA ではセルに書いたとき
+    米国式(月/日/年)に読まれ、年が12以下の日付が化けていた(利用者の指示で修正)。
+    """
     if v is None:
         return None
     if isinstance(v, str):
@@ -363,6 +372,14 @@ def to_cell(v: Any, fmt: str, today: dt.date) -> Any:
             if v.startswith("'"):
                 return v[1:]
             return v
+        if fmt == DATE_FMT:
+            m = _YYMMDD.match(v)
+            if m:
+                yy, mo, d = (int(x) for x in m.groups())
+                try:
+                    return dt.datetime(2000 + yy if yy < 30 else 1900 + yy, mo, d)
+                except ValueError:
+                    return v
         return us_cell_value(v, today)
     if isinstance(v, bool):
         return v
@@ -391,7 +408,9 @@ ORDER_COLS: list[tuple[int, int, int, str]] = [
     (1479, 4, 13, "製造丈+"), (1483, 4, 13, "製造丈-"),
 ]
 ORDER_FORMAT = {"1": "@", "2": "0", "3": "0.0", "4": "0.00", "5": "0.000", "6": DATE_FMT, "7": "0.00000"}
-ORDER_FORMAT_ROWS = 2084        # VBA はこの行を読んだときだけ 2〜2084 行の列に書式を付ける
+# VBA はこの行数以上のファイルのときだけ、しかも 2〜2084 行目にだけ列の書式を付けていた(それより下や
+# 短いファイルでは数値・日付が文字のまま)。利用者の指示で、全行に同じ書式を付ける。
+ORDER_FORMAT_ROWS = 2084
 
 
 def parse_order_text(text: str, today: dt.date) -> list[list[Any]]:
@@ -404,13 +423,11 @@ def parse_order_text(text: str, today: dt.date) -> list[list[Any]]:
             v = mid(buf, start, length)
             row.append(trim("'" + v) if j == 0 else trim(v))
         raw.append(row)
-    formatted = len(lines) >= ORDER_FORMAT_ROWS
     out = []
-    for i, row in enumerate(raw, start=2):
+    for row in raw:
         cells = []
         for j, v in enumerate(row):
-            fmt = ORDER_FORMAT[str(ORDER_COLS[j][2])[-1]] if formatted and i <= ORDER_FORMAT_ROWS else "@"
-            cells.append(to_cell(v, fmt, today))
+            cells.append(to_cell(v, ORDER_FORMAT[str(ORDER_COLS[j][2])[-1]], today))
         out.append(cells)
     return out
 
