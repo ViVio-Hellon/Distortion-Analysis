@@ -28,17 +28,28 @@
     <div class="seg" role="radiogroup" aria-label="面" id="imgSide"></div>
     <button type="button" class="btn sm" id="imgReload">読み直す</button>
   </div>
-  <p class="small muted" style="margin:4px 0 6px">板フォルダの画像を板の向きどおりに並べています(表面は上から C・B・A、裏面は上から A・B・C。左が 1)。画像を押すと大きく表示します。</p>
-  <div id="imgGrid"></div>
-</section>
-<dialog id="imgDlg" class="imgdlg">
-  <div class="row" style="align-items:center;gap:8px;margin-bottom:6px">
-    <b id="imgDlgName"></b><span class="grow"></span>
-    <button type="button" class="btn sm" id="imgPrev">← 前</button>
-    <button type="button" class="btn sm" id="imgNext">次 →</button>
-    <button type="button" class="btn sm" id="imgClose">閉じる</button>
+  <p class="small muted" style="margin:4px 0 6px">板フォルダの画像を枠なしでつないで1枚にしています(表面は上から C・B・A、裏面は上から A・B・C。左が 1)。緑の枠をドラッグ(または押した所へ移動)すると、枠の中を右に拡大します。拡大はスライダー・＋−・ホイールで変えられます。</p>
+  <div class="imgview" id="imgView">
+    <div class="ovside">
+      <div class="ovcols" id="ovCols"></div>
+      <div class="ovbody">
+        <div class="ovrows" id="ovRows"></div>
+        <div class="ov" id="ov"><div class="mos" id="ovMos"></div><div class="frame" id="ovFrame"></div></div>
+      </div>
+    </div>
+    <div class="zmside">
+      <div class="zmbar">
+        <b class="small">拡大画像</b>
+        <button type="button" class="btn sm" id="zmOut" aria-label="縮小">−</button>
+        <input type="range" id="zmRange" min="0.05" max="2" step="0.001" aria-label="拡大率">
+        <button type="button" class="btn sm" id="zmIn" aria-label="拡大">＋</button>
+        <span class="small" id="zmText"></span>
+        <span class="grow"></span>
+        <span class="small muted" id="zmPos"></span>
+      </div>
+      <div class="zm" id="zm"><div class="mos" id="zmMos"></div></div>
+    </div>
   </div>
-  <img id="imgDlgImg" alt="">
-</dialog>
+</section>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/analysis.js') }}?v={{ version }}"></script>{% endblock %}
