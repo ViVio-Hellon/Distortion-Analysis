@@ -4,7 +4,11 @@
 """
 from __future__ import annotations
 
+import secrets
+
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
+
+from inspection_tool import idle_exit
 
 bp = Blueprint("pages", __name__)
 
@@ -59,6 +63,7 @@ def ctx(key: str) -> dict:
         "prev_url": prev_url, "next_url": next_url, "next_label": next_label,
         "ready": READY, "current": key,
         "token": current_app.config["TOKEN"], "version": current_app.config["VERSION"],
+        "screen_id": secrets.token_hex(8), "alive_ms": idle_exit.HEARTBEAT_MS,
         "app_name": current_app.config["APP_NAME"], "title": title,
     }
 

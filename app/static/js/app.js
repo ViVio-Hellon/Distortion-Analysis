@@ -12,7 +12,7 @@ export async function api(path, { method = "GET", body = null, params = null } =
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null) q.set(k, String(v)); });
     url += (url.includes("?") ? "&" : "?") + q.toString();
   }
-  const opt = { method, headers: { "X-Tool-Token": T() } };
+  const opt = { method, headers: { "X-Tool-Token": T(), "X-Screen-Id": window.APP.screenId || "" } };
   if (body !== null) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
   let res;
   try { res = await fetch(url, opt); }
@@ -67,7 +67,15 @@ export async function busy(btn, fn) {
   finally { if (btn) { btn.disabled = false; btn.classList.remove("busy"); } }
 }
 
-function showOffline(on) { const el = document.getElementById("offline"); if (el) el.hidden = !on; }
+function showOffline(on) { const el = document.getElementById("offline"); if (el) el.hidden = !on && !staleToken; }
+let staleToken = false;   // ツールが起動し直されて、この画面のトークンが古くなった
+function showStale() {
+  if (staleToken) return;
+  staleToken = true;
+  const t = document.getElementById("offlineText");
+  if (t) t.textContent = "ツールが起動し直されたため、この画面は古くなりました。再読込してください。";
+  const el = document.getElementById("offline"); if (el) el.hidden = false;
+}
 
 // ---- 選択中のロット・板(URL が優先、なければこのブラウザに残した値) ----
 const CTX_KEY = "aim.ctx";
@@ -144,12 +152,58 @@ function startClock() {
   const tick = () => { const d = new Date(); c.textContent = d.toLocaleString("ja-JP", { hour12: false }); };
   tick(); setInterval(tick, 1000);
 }
+/* ---- 画面が居ることを伝える(python-web-tools の health.js と同じ作り) ----
+  窓の無いツールなので、タブを閉じても Python は残る。開いているあいだは心拍を送り、
+  閉じたことは sendBeacon で即座に伝える(閉じる瞬間の fetch は捨てられることがある)。
+    裏に回る・固まる … 「隠れます」(visible:false)。サーバは心拍が途切れても落とさない
+    表に戻る・戻る/進む・focus・online … 「戻りました」(resumed)
+    スリープ … タイマーの間隔が大きく空いたら「戻りました」(止まっていた長さ gap_ms を添える)
+  2 回続けて届かなければ「接続できません」を出す(1 回の取りこぼしでは出さない)。 */
+const MISSES_BEFORE_OFFLINE = 2;
+let misses = 0, lastTick = Date.now(), lastResume = 0;
+const isVisible = () => document.visibilityState === "visible";
+
+function alive(body) {
+  const payload = JSON.stringify({ ...(body || {}), screen_id: window.APP.screenId || "" });
+  if (body && (body.leaving || body.visible === false) && navigator.sendBeacon) {
+    navigator.sendBeacon("/api/alive", new Blob([payload], { type: "application/json" }));
+    return;
+  }
+  fetch("/api/alive", { method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Tool-Token": T() }, body: payload })
+    .then((r) => r.json())
+    .then((j) => {
+      if (misses >= MISSES_BEFORE_OFFLINE) showOffline(false);
+      misses = 0;
+      if (j && j.token_ok === false) showStale();
+    })
+    .catch(() => { if (++misses >= MISSES_BEFORE_OFFLINE) showOffline(true); });
+}
+function comeBack(gapMs) {
+  const now = Date.now();
+  if (now - lastResume < 1000 && !gapMs) return;   // visibilitychange・focus・pageshow が同時に来る
+  lastResume = now; lastTick = now;
+  misses = MISSES_BEFORE_OFFLINE - 1;              // 戻ってすぐ届かなければ、すぐ知らせる
+  alive({ resumed: true, visible: isVisible(), gap_ms: gapMs || 0 });
+}
+const goAway = () => alive({ visible: false });
 function startHeartbeat() {
-  const beat = () => fetch("/api/alive", { method: "POST", headers: { "X-Tool-Token": T() } })
-    .then((r) => { showOffline(false); if (r.status === 401) toast("この画面は無効になりました。読み込み直してください。", "bad"); })
-    .catch(() => showOffline(true));
-  beat(); setInterval(beat, 20000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) beat(); });
+  const period = window.APP.aliveMs || 20000;
+  alive({ visible: isVisible() });
+  setInterval(() => {
+    const now = Date.now(), gap = now - lastTick;
+    lastTick = now;
+    if (gap > Math.max(period * 3, 120000)) { comeBack(gap); return; }   // PC が寝ていた
+    alive({ visible: isVisible() });
+  }, period);
+  // 再読込でも pagehide は飛ぶが、戻ってくればサーバの猶予のうちに取り消される
+  window.addEventListener("pagehide", (ev) => { if (ev.persisted) goAway(); else alive({ leaving: true }); });
+  window.addEventListener("pageshow", (ev) => { if (ev.persisted) comeBack(0); });
+  document.addEventListener("visibilitychange", () => { if (isVisible()) comeBack(0); else goAway(); });
+  document.addEventListener("freeze", goAway);
+  document.addEventListener("resume", () => comeBack(0));
+  window.addEventListener("focus", () => comeBack(0));
+  window.addEventListener("online", () => comeBack(0));
 }
 function theme() {
   const k = "aim.theme";
@@ -162,7 +216,12 @@ function theme() {
 }
 document.getElementById("quitBtn")?.addEventListener("click", async () => {
   if (!(await ask("ツールを終了しますか？"))) return;
-  try { await api("/api/shutdown", { method: "POST", body: {} }); } catch (e) { /* 止まっていれば失敗する */ }
+  try { await api("/api/shutdown", { method: "POST", body: {} }); }
+  catch (e) {
+    if (e.code !== "busy") { /* 止まっていれば失敗する */ }
+    else if (!(await ask("処理中の操作があります。中断して終了しますか？"))) return;
+    else { try { await api("/api/shutdown", { method: "POST", body: { force: true } }); } catch (e2) { /* 止まった */ } }
+  }
   document.body.innerHTML = "<p style='padding:24px;font-size:18px'>終了しました。このタブは閉じてください。</p>";
 });
 document.getElementById("reloadBtn")?.addEventListener("click", () => location.reload());
