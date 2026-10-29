@@ -114,6 +114,8 @@ class 旧ブックと同じ(unittest.TestCase):
                 want = s.get((i, c))
                 if c == 13 and want is None:
                     want = ""                    # 受注枚数: VBA は読まず空。直したので Trim した文字
+                if c == sk.BLANK_HIKI_COL:
+                    want = ""                    # 表面: 意味のない値なので空(利用者の指示)
                 if sk.HIKI_COLS[c - 1][1] == sk.DATE_FMT:
                     want, changed = correct_date(want)
                     fixed_dates += changed
@@ -211,6 +213,20 @@ class オーダーの板厚と板幅(unittest.TestCase):
         ln.put(75, 8, "000000.0")
         rows = sk.parse_order_text("見出し\r\n" + str(ln) + "\r\n", TODAY)
         self.assertEqual((rows[0][5], rows[0][6], rows[0][7]), (1.5, 53.5, 0.0))
+
+
+class 表面は空(unittest.TestCase):
+    def test_テキストでも空(self):
+        ln = Line(6401)
+        ln.put(941, 10, "0000.21000")
+        ln.put(1151, 2, "00")
+        for pos in (3165, 3173, 3189):
+            ln.put(pos, 8, "00000.00")
+        ln.put(649, 2, "40")
+        d = sk.parse_hiki_line(str(ln))
+        self.assertEqual(d[sk.BLANK_HIKI_COL], "")
+        self.assertEqual(sk.HIKI_HEADERS[sk.BLANK_HIKI_COL - 1], "表面")
+        self.assertNotIn("表面", sk.DEFAULT_DB_COLUMNS["引当一覧"])
 
 
 class 日付の変換(unittest.TestCase):

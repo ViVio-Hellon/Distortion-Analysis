@@ -114,7 +114,7 @@ a{color:var(--accent)}
   <div class="scale" aria-hidden="true"></div>
   <div class="status">
     <span class="pill ok">移植 完了</span>
-    <span class="pill ok">自動テスト 193件 すべて合格</span>
+    <span class="pill ok">自動テスト 194件 すべて合格</span>
     <span class="pill ok">旧ブックの出力とセル単位で突合</span>
     <span class="pill ok">オフライン動作（外部通信 0件）</span>
     <span class="pill warn">現場の PC・実データでの確認 待ち</span>
@@ -212,6 +212,7 @@ a{color:var(--accent)}
       <tr><td>高精度公差</td><td>9〜11mm が式で ±0.5%（11mm は ±0.06）</td><td>板厚補正値シートの表（8〜12mm は ±0.05）</td></tr>
       <tr><td>GOT補正</td><td>「確認」のときだけ中央の閾値が 0.005001</td><td>どれも 0.005</td></tr>
       <tr><td>引当一覧（テキスト）</td><td>日付が米国式に読まれ化ける（旧ブックで約50件）。受注枚数が常に空。引当TOTAL を 577 文字目から読む</td><td>年/月/日で読む。受注枚数を読む。5277 文字目から読む</td></tr>
+      <tr><td>引当一覧の「表面」</td><td>テキストは2桁の欄の1文字だけ（台帳は 40 など）。どちらも意味のない数値</td><td>テキスト・台帳とも空</td></tr>
       <tr><td>オーダー一覧（テキスト）</td><td>2084行目より下は数値・日付が文字のまま。板厚・板幅を欄の頭だけ読み、1.5mm が 1、53.5 が 53 になる（5,418件中 2,056件）</td><td>全行に同じ書式。欄の全体を読む（仕掛台帳と 5,418件すべて一致）</td></tr>
       <tr><td>表題の輸出判定</td><td>表題は7社を完全一致、積合せ票は4社を部分一致</td><td>積合せ票の決まりにそろえた</td></tr>
       <tr><td>表題のサイズ</td><td>寸法が無いと「××」</td><td>空欄。仕掛台帳（SIKALOT）にロットが無い（検査を終えて台帳から外れた）ときは、帳票の製造寸法（LOTINFO.csv）で補う</td></tr>
@@ -253,7 +254,7 @@ a{color:var(--accent)}
       <span class="how">実際にプロセスを立てて確認：2つ同時に起動 → 1つだけ。版違い → 繋ぎっぱなしの接続があっても古いほうが止まり入れ替わる。強制終了のあと → ロックを掃除して起動。ブラウザでタブを閉じる → 10秒で終了しプロセスも残らない。再読込・画面の移動では終わらない。</span></div>
     <div class="chk"><span class="what">仕掛データ 2026/10/29 の実ファイル</span><span class="res">テキスト・sqlite とも読込 OK</span>
       <span class="how">テキスト: 引当 1,643件・オーダー 5,418件（最後の Ctrl+Z の行は VBA と同じく読まない）。sqlite 3種: 引当 1,699件・オーダー 5,532件・ロット 11,450件を 3.3秒。同じ引当・オーダーで両方を突き合わせ、表題に使う VC・得意先・納入先・製造寸法は一致。</span></div>
-    <div class="chk"><span class="what">自動テスト</span><span class="res">193 件 合格</span>
+    <div class="chk"><span class="what">自動テスト</span><span class="res">194 件 合格</span>
       <span class="how">VBA 互換の部品（Single 演算・Format$・Excel の丸め・セル代入の変換）から API・画面まで。Python 3.9 の文法でも読めることを確認。</span></div>
   </div>
 </section>

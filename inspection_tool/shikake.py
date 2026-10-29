@@ -164,12 +164,18 @@ def _format_date(s: str, pos: int) -> str:
     return mid(s, pos, 2) + "/" + mid(s, pos + 2, 2) + "/" + mid(s, pos + 4, 2)
 
 
+# 引当一覧の「表面」(95 列目)。VBA は Mid(650, 1) で2桁の欄の1文字だけを読み、台帳の値(40 など)も
+# 意味のない数値なので、どちらの読み方でも空にする(利用者の指示)
+BLANK_HIKI_COL = 95
+
+
 def parse_hiki_line(buf: str) -> dict[int, Any]:
     """SS_HIKITxt転記 の1行分(mydata3 の1行。セルへ書く前の値)。"""
     d: dict[int, Any] = {}
     for col, start, length, do_trim in HIKI_FIELDS:
         v = mid(buf, start, length)
         d[col] = trim(v) if do_trim else v
+    d[BLANK_HIKI_COL] = ""          # 表面: 意味のない値なので空にする(利用者の指示)
     # 単重から出来高枚数・検査良品予定枚数
     if compare_literal(d[38], 0) > 0:
         d[86] = _round0(_num(d[87]) / _num(d[38]))
@@ -524,7 +530,7 @@ DEFAULT_DB_COLUMNS: dict[str, dict[str, str]] = {
         "引当量": "引当.引当数量|0", "調整NO": "引当.引当調整NO|000", "製品単重": "受注.製品単重",
         "H引当ﾌｧｲﾙ登録日": "引当.引当ﾌｧｲﾙ登録年月日時分秒",
         "製造材質": "ロット.製造材質", "製造調質": "ロット.製造調質", "製造板厚": "ロット.製造板厚",
-        "製造板幅": "ロット.製造板幅", "製造板丈": "ロット.製造板丈", "表面": "ロット.表面", "表面加工": "ロット.表面加工",
+        "製造板幅": "ロット.製造板幅", "製造板丈": "ロット.製造板丈", "表面加工": "ロット.表面加工",
         "得意先": "引当.受注_取引先名称", "納入先": "引当.受注_納入先名称", "送り先": "受注.送り先名称",
     },
     "オーダー一覧": {
@@ -718,7 +724,7 @@ def load_db(cfg: DbConfig, kind: str, today: Optional[dt.date] = None) -> Loaded
             related["ロット"] = _find_lot(idx, src)
         row: list[Any] = [None] * len(headers)
         for head, spec in mapping.items():
-            if head not in headers:
+            if head not in headers or head == "表面":     # 表面は空(利用者の指示)
                 continue
             t, col, fmt = _split(spec)
             j = headers.index(head)
