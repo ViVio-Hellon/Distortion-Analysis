@@ -17,6 +17,7 @@ from .sheet_model import Sheet
 
 PT_PER_MM = 72 / 25.4
 FONTS = {   # style="…" の中に書くので引用符は '
+    "ＭＳ Ｐゴシック": "'ＭＳ Ｐゴシック','MS PGothic','メイリオ','Meiryo'",
     "メイリオ": "'メイリオ','Meiryo'",
     "Meiryo UI": "'Meiryo UI','メイリオ','Meiryo'",
     "游ゴシック": "'游ゴシック','Yu Gothic','YuGothic'",
@@ -111,7 +112,16 @@ def _shape_html(s: dict[str, Any], dx: float, dy: float) -> str:
         css.append(f"background:#{s['fill']}")
     if s.get("rotation"):
         css.append(f"transform:rotate({s['rotation']}deg)")
-    cls = "shp oval" if s.get("type") == "oval" else "shp tb"
+    if s.get("type") == "svg":       # 絵(EMF を SVG にしたもの。枠いっぱいに伸ばす)
+        svg = str(s.get("svg", "")).replace("<svg ", '<svg width="100%" height="100%" ', 1)
+        return f'<div class="shp pic" style="{";".join(css)}">{svg}</div>'
+    if s.get("bold"):
+        css.append("font-weight:bold")
+    if s.get("type") == "rect":      # 四角(文字の位置は align: l/c/r、anchor: t/m)
+        css.append("justify-content:" + {"c": "center", "r": "flex-end"}.get(s.get("align", "l"), "flex-start"))
+        css.append("align-items:" + ("center" if s.get("anchor") == "m" else "flex-start"))
+        css.append("text-align:" + {"c": "center", "r": "right"}.get(s.get("align", "l"), "left"))
+    cls = {"oval": "shp oval", "rect": "shp rc"}.get(str(s.get("type")), "shp tb")
     text = esc(str(s.get("text", "")).replace("\r\n", "\n").replace("\r", "\n"))
     return f'<div class="{cls}" style="{";".join(css)}"><span>{text}</span></div>'
 
@@ -176,6 +186,8 @@ table.xs td{padding:0 2px;overflow:hidden;line-height:1.15}
 .shp{position:absolute;display:flex;box-sizing:border-box;line-height:1.2;white-space:pre-wrap}
 .shp.oval{border-radius:50%;align-items:center;justify-content:center;text-align:center}
 .shp.tb{align-items:flex-start;justify-content:flex-start;padding:3.6pt 7.2pt}
+.shp.rc{padding:3.6pt 7.2pt}
+.shp.pic svg{display:block}
 .pg{position:relative;overflow:hidden;background:#fff;page-break-after:always}
 .pg:last-child{page-break-after:auto}
 body.embed{padding:0;background:#fff}

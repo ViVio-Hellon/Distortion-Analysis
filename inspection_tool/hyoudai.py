@@ -52,7 +52,7 @@ def template(name: str, *, with_page: bool) -> Sheet:
     t = _templates()
     src = t["sheets"][name]
     ws = Sheet(name)
-    ws.base = dict(t["base"])
+    ws.base = dict(src.get("base", t["base"]))
     for r, c, v, st in src["cells"]:
         if v is not None:
             ws.put(r, c, v)
@@ -63,6 +63,7 @@ def template(name: str, *, with_page: bool) -> Sheet:
     ws.default_col_width = float(src["default_col_width"])
     ws.default_row_height = float(src["default_row_height"])
     ws.merges = [list(m) for m in src["merges"]]
+    ws.shapes = [dict(x) for x in src.get("shapes", [])]
     ws.page = dict(src["page"]) if with_page else new_sheet_page()
     return ws
 

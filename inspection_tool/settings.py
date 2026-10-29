@@ -34,8 +34,6 @@ FIELDS: list[dict[str, Any]] = [
      "label": "校正データのフォルダ(KOUSEI)", "help": "操作盤が当日の校正結果を出すフォルダ", "kind": "dir"},
     {"key": "hizumi_hosei_dir", "default": r"\\NLM-LANDISK\disk1\Data\Hizumi", "group": "参照先",
      "label": "定盤ゼロ点のフォルダ(Hizumi)", "help": "DebugHizumiHosei*.csv がある場所", "kind": "dir"},
-    {"key": "kensa_check_xlsx", "default": r"C:\Users\NLM\Documents\【1】業務\品質関係\高精度\高精度公差.xlsx",
-     "group": "参照先", "label": "目視チェックシートのブック", "help": "「目視チェックシート」シートを含むブック", "kind": "file"},
     # --- 仕掛データ(引当・オーダー) ---
     {"key": "shikake_source", "default": "auto", "group": "仕掛データ(引当・オーダー)",
      "label": "仕掛データの読み方", "kind": "choice",

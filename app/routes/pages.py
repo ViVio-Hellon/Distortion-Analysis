@@ -29,9 +29,10 @@ SUBSCREENS: dict[int, list[tuple[str, str]]] = {}   # 日報・引継ぎは移�
 TOOLS = [
     ("calibration", "校正記録", "校正値Load・Save・判定"),
     ("zeropoint", "定盤ゼロ点", "DebugHizumiHosei の確認"),
+    ("checksheet", "目視チェックシート", "目視チェックの用紙(印刷)"),
     ("settings", "設定", "参照先・出力先・引当DB"),
 ]
-READY = {"lots", "analysis", "got", "report", "hiki", "calibration", "zeropoint", "settings"}
+READY = {"lots", "analysis", "got", "report", "hiki", "calibration", "zeropoint", "checksheet", "settings"}
 
 
 def _url(key: str) -> str:

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">目視チェックシート</h2>
+    <span class="small muted">厚板検査ラインの目視チェック用紙(A4 縦)。旧ブックの「高精度公差.xlsx」の「目視チェックシート」と同じ紙面です。</span>
+    <span class="grow"></span>
+    <button type="button" class="btn primary strong" id="btnPrint">印刷ページを開く</button>
+  </div>
+  <div class="cs-preview"><iframe id="csFrame" title="目視チェックシート"></iframe></div>
+</section>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/checksheet.js') }}?v={{ version }}"></script>{% endblock %}

@@ -185,3 +185,20 @@ def report_hyoudai():
     except ValueError:
         pass
     return _html(hyoudai_view.render_page(ws, name, embed=flag("embed"), zoom=zoom))
+
+
+# ---------------------------------------------------------------------------
+# 目視チェックシート(VBA は 高精度公差.xlsx の「目視チェックシート」をそのまま印刷していた)
+# ---------------------------------------------------------------------------
+
+
+@bp.get("/report/checksheet")
+def report_checksheet():
+    from inspection_tool import hyoudai, hyoudai_view
+    ws = hyoudai.template("目視チェックシート", with_page=True)
+    zoom = 0.6
+    try:
+        zoom = min(1.0, max(0.1, float(arg("zoom", "0.6"))))
+    except ValueError:
+        pass
+    return _html(hyoudai_view.render_page(ws, "目視チェックシート", embed=flag("embed"), zoom=zoom))
