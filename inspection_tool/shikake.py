@@ -123,7 +123,14 @@ def trim(s: str) -> str:
 
 
 def vba_lines(text: str) -> list[str]:
-    """`Line Input` で読む行(CR または CRLF で区切る。LF だけでは区切らない)。"""
+    """`Line Input` で読む行(CR または CRLF で区切る。LF だけでは区切らない)。
+
+    Ctrl+Z(0x1A)はファイルの終わりとして扱う(VBA の For Input と同じ)。仕掛データのテキストは
+    最後に「0x1A + NUL 埋め」の行が付いており、VBA はここで EOF になって読まない。
+    """
+    cut = text.find("\x1a")
+    if cut >= 0:
+        text = text[:cut]
     if text == "":
         return []
     parts = re.split(r"\r\n|\r", text)

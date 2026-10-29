@@ -176,6 +176,31 @@ class 実質引当の計算(unittest.TestCase):
         self.assertEqual((rows[0][100], rows[1][100], rows[1][28]), ("調整①", "調整②", 0))
 
 
+class ファイルの終わり(unittest.TestCase):
+    """本物の sikahik・sikaodr は最後に「0x1A + NUL 埋め」の行が付く(2026/10/29 の実ファイル)。
+    VBA の For Input は Ctrl+Z で EOF になるので、この行は読まない。読むと単重の比較で実行時エラー13。"""
+
+    def test_CtrlZから後は読まない(self):
+        self.assertEqual(sk.vba_lines("a\r\nb\r\n\x1a" + "\x00" * 20 + "\r\n"), ["a", "b"])
+        self.assertEqual(sk.vba_lines("a\r\nb\x1azz"), ["a", "b"])
+        self.assertEqual(sk.vba_lines("\x1a\r\n"), [])
+
+    def test_終わりの印つきの引当ファイルを読める(self):
+        ln = Line(6401)
+        ln.put(1, 10, "00509118")
+        ln.put(941, 10, "0000.21000")
+        ln.put(1151, 2, "00")
+        for pos in (3165, 3173, 3189):
+            ln.put(pos, 8, "00000.00")
+        line = str(ln)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "sikahik20261029.txt")
+            with open(p, "wb") as f:
+                f.write((line + "\r\n").encode("cp932") + b"\x1a" + b"\x00" * (len(line) + 1) + b"\r\n")
+            loaded = sk.load_hiki_text(p, TODAY)
+        self.assertEqual(len(loaded.rows), 1)
+
+
 class 日付の変換(unittest.TestCase):
     def test_月日年として読めるものだけ日付(self):
         self.assertEqual(sk.us_cell_value("10/11/22", TODAY), dt.datetime(2022, 10, 11))
