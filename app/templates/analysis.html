@@ -20,5 +20,25 @@
 </div>
 <p class="small muted" style="margin:0 0 8px" id="loadedNote"></p>
 <div id="result"></div>
+<section class="panel" id="imgPanel" style="margin-top:10px">
+  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">画像検査</h2>
+    <span class="small muted" id="imgInfo"></span>
+    <span class="grow"></span>
+    <div class="seg" role="radiogroup" aria-label="面" id="imgSide"></div>
+    <button type="button" class="btn sm" id="imgReload">読み直す</button>
+  </div>
+  <p class="small muted" style="margin:4px 0 6px">板フォルダの画像を板の向きどおりに並べています(表面は上から C・B・A、裏面は上から A・B・C。左が 1)。画像を押すと大きく表示します。</p>
+  <div id="imgGrid"></div>
+</section>
+<dialog id="imgDlg" class="imgdlg">
+  <div class="row" style="align-items:center;gap:8px;margin-bottom:6px">
+    <b id="imgDlgName"></b><span class="grow"></span>
+    <button type="button" class="btn sm" id="imgPrev">← 前</button>
+    <button type="button" class="btn sm" id="imgNext">次 →</button>
+    <button type="button" class="btn sm" id="imgClose">閉じる</button>
+  </div>
+  <img id="imgDlgImg" alt="">
+</dialog>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views/analysis.js') }}?v={{ version }}"></script>{% endblock %}

@@ -44,6 +44,26 @@ def plate():
     return jsonify(workspace.plate_detail(folder, lot_, plate_, test))
 
 
+@bp.get("/api/plate/images")
+@refusals
+def plate_images():
+    """画像検査の一覧(表面・裏面 × A〜C × 1〜10)。"""
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.plate_images(folder, lot_, plate_, test))
+
+
+@bp.get("/api/plate/image")
+@refusals
+def plate_image():
+    """画像検査の画像1枚(そのまま返す。名前に更新時刻を付けて呼ぶので長めにキャッシュしてよい)。"""
+    from flask import send_file
+    folder, lot_, plate_, test = lot_args()
+    path, mime = workspace.plate_image_file(folder, lot_, plate_, test, arg("name"))
+    resp = send_file(path, mimetype=mime, conditional=True, max_age=3600)
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
+
+
 @bp.get("/api/progress")
 @refusals
 def progress():

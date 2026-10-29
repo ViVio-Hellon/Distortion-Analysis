@@ -146,3 +146,76 @@ document.getElementById("btnExcel").addEventListener("click", (e) => busy(e.curr
   const r = await api("/api/excel/hizumi", { method: "POST", body: ctxParams(ctx, { kind: last.kind, anomaly: anomaly() === "1" }) });
   toast(r.message, "ok");
 }));
+
+// ---- 画像検査(P00n 直下の F_/B_ 画像を A〜C × 1〜10 に並べる) ----
+let imgs = null;
+let imgSide = localStorage.getItem("aim.imgSide") || "F";
+let dlgList = [], dlgIndex = 0;
+
+function imgUrl(name, v) {
+  return reportUrl("/api/plate/image", { ...ctxParams(ctx), name, v });
+}
+
+function renderImgs() {
+  const side = imgs.sides.find((s) => s.side === imgSide) || imgs.sides[0];
+  document.getElementById("imgSide").replaceChildren(...imgs.sides.map((s) => el("label", {},
+    el("input", { type: "radio", name: "imgSide", value: s.side, checked: s.side === side.side,
+      onchange: () => { imgSide = s.side; localStorage.setItem("aim.imgSide", s.side); renderImgs(); } }),
+    el("span", {}, `${s.name}(${s.count})`))));
+  document.getElementById("imgInfo").textContent = imgs.total
+    ? `${ctx.plate}　表面 ${imgs.sides[0].count} 枚・裏面 ${imgs.sides[1].count} 枚`
+    : `${ctx.plate} には画像検査の画像がありません`;
+  const [w, h] = side.size || [1074, 2098];
+  const byKey = new Map(side.cells.map((c) => [`${c.row}${c.col}`, c]));
+  dlgList = [];
+  const grid = [el("div", {})];
+  side.cols.forEach((c) => grid.push(el("div", { class: "ih" }, String(c))));
+  side.rows.forEach((r) => {
+    grid.push(el("div", { class: "ih rh" }, r));
+    side.cols.forEach((c) => {
+      const cell = byKey.get(`${r}${c}`);
+      if (!cell) { grid.push(el("div", { class: "cell empty", style: `aspect-ratio:${w}/${h}`, title: `${r}-${c}(画像なし)` })); return; }
+      const i = dlgList.push(cell) - 1;
+      grid.push(el("div", { class: "cell", style: `aspect-ratio:${w}/${h}`, title: cell.name },
+        el("img", { src: imgUrl(cell.name, cell.v), alt: cell.name, loading: "lazy", decoding: "async",
+          onclick: () => openDlg(i) })));
+    });
+  });
+  // 3行が画面の高さに収まる幅にする(縦横比は画像のまま)
+  const k = (10 * w / h / 3).toFixed(4);
+  document.getElementById("imgGrid").replaceChildren(el("div", {
+    class: "ig", style: `width:min(100%, calc((100vh - 330px) * ${k} + 60px))`,
+  }, ...grid));
+}
+
+function openDlg(i) {
+  dlgIndex = (i + dlgList.length) % dlgList.length;
+  const c = dlgList[dlgIndex];
+  document.getElementById("imgDlgName").textContent = `${c.name}(${c.row}-${c.col})`;
+  document.getElementById("imgDlgImg").src = imgUrl(c.name, c.v);
+  const d = document.getElementById("imgDlg");
+  if (!d.open) d.showModal();
+}
+
+async function loadImgs() {
+  const panel = document.getElementById("imgPanel");
+  if (!ready) { panel.hidden = true; return; }
+  try {
+    imgs = await api("/api/plate/images", { params: ctxParams(ctx) });
+    if (!imgs.sides.find((s) => s.side === imgSide)?.count) {
+      const other = imgs.sides.find((s) => s.count);
+      if (other) imgSide = other.side;
+    }
+    renderImgs();
+  } catch (e) {
+    document.getElementById("imgInfo").textContent = e.message;
+    document.getElementById("imgGrid").replaceChildren();
+  }
+}
+
+document.getElementById("imgReload").addEventListener("click", loadImgs);
+document.getElementById("imgPrev").addEventListener("click", () => openDlg(dlgIndex - 1));
+document.getElementById("imgNext").addEventListener("click", () => openDlg(dlgIndex + 1));
+document.getElementById("imgClose").addEventListener("click", () => document.getElementById("imgDlg").close());
+document.getElementById("imgDlg").addEventListener("click", (e) => { if (e.target.id === "imgDlg") e.currentTarget.close(); });
+loadImgs();

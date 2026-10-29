@@ -77,6 +77,28 @@ def plate_path(e: nas_data.LotEntry, plate: str, name: str) -> str:
     return os.path.join(data_dir(), e.folder, plate, name)
 
 
+def plate_images(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
+    """画像検査の一覧(P00n 直下の F_/B_ 画像。無い枠は空)。"""
+    from . import plate_images as pi
+    e = resolve(folder, lot, test_mode)
+    pdir = os.path.dirname(plate_path(e, plate, "x"))
+    out = pi.layout(pdir)
+    out["plate"] = plate
+    return out
+
+
+def plate_image_file(folder: str, lot: str, plate: str, test_mode: bool, name: str) -> tuple[str, str]:
+    """画像1枚(決まった名前のファイルだけ)。(パス, MIME)"""
+    from . import plate_images as pi
+    if not pi.safe_name(name):
+        raise Refused("画像の名前が正しくありません", status=400, code="bad_value")
+    e = resolve(folder, lot, test_mode)
+    path = plate_path(e, plate, name)
+    if not os.path.isfile(path):
+        raise Refused("画像がありません", status=404, code="not_found")
+    return path, pi.mime(name)
+
+
 def plate_detail(folder: str, lot: str, plate: str, test_mode: bool) -> dict:
     e = resolve(folder, lot, test_mode)
     st = nas_data.plate_state(data_dir(), e, plate)

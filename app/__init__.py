@@ -86,7 +86,12 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.after_request
     def _after(resp: Any) -> Any:
-        resp.headers["Cache-Control"] = "no-store" if request.path.startswith(("/api/", "/report/")) else resp.headers.get("Cache-Control", "no-cache")
+        if request.path == "/api/plate/image" and resp.status_code in (200, 304):
+            pass    # 画像検査の画像はブラウザに置いてよい(URL に更新時刻が入る)
+        elif request.path.startswith(("/api/", "/report/")):
+            resp.headers["Cache-Control"] = "no-store"
+        else:
+            resp.headers["Cache-Control"] = resp.headers.get("Cache-Control", "no-cache")
         ms = int((time.monotonic() - getattr(g, "t0", time.monotonic())) * 1000)
         if request.path.startswith(("/api/", "/report/")) and request.path not in ("/api/alive", "/api/health"):
             log.info("%s %s → %s (%dms)", request.method, request.path, resp.status_code, ms, extra={"op": g.get("op", "")})
