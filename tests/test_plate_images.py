@@ -72,6 +72,28 @@ class 並べ方(unittest.TestCase):
         self.assertEqual(cells[("A", 3)]["size"], [5, 6])
         self.assertEqual(pi.image_size(os.path.join(self.d, "B_A_01.jpg")), (1074, 2098))
 
+    def test_実寸で並べる(self):
+        """画素は正方形ではない(横 0.30mm・縦 0.26mm)。Image.dat と HYOUMEN2.csv から mm で置く。"""
+        for r, y in (("A", 803.1), ("B", 274.8), ("C", -251.4)):
+            for c in range(1, 11):
+                self.put(f"B_{r}_{c:02d}.png", png_bytes(1074, 2098)) if (r, c) in (("A", 1), ("C", 10)) else None
+        self.put("B_Image.dat", "[Work]\r\nLotNo=H573N50\r\n[Image]\r\nResolutionX=0.30\r\nResolutionY=0.26\r\n".encode("cp932"))
+        lines = ["5549,3089"] + [f"{-1675.7 + 323.3 * (c - 1):.1f},{y},B_{r}_{c:02d}.png"
+                                 for r, y in (("A", 803.1), ("B", 274.8), ("C", -251.4)) for c in range(1, 11)]
+        self.put("B_HYOUMEN2.csv", "\r\n".join(lines).encode())
+        b = pi.layout(self.d)["sides"][1]
+        self.assertEqual((b["unit"], b["res"]), ("mm", [0.3, 0.26]))
+        a1 = next(c for c in b["cells"] if (c["row"], c["col"]) == ("A", 1))
+        c10 = next(c for c in b["cells"] if (c["row"], c["col"]) == ("C", 10))
+        self.assertEqual(a1["rect"], [0.0, 0.0, 322.2, 545.48])               # 1074×0.30, 2098×0.26
+        self.assertAlmostEqual(c10["rect"][1], 803.1 + 251.4, places=1)         # Y は上向き
+        self.assertAlmostEqual(b["width"] / b["height"], 2.0, delta=0.05)       # 板(3053×1528)と同じ縦横比
+
+    def test_解像度が無ければ画素の格子(self):
+        self.put("B_A_01.png", png_bytes(10, 20))
+        b = pi.layout(self.d)["sides"][1]
+        self.assertEqual((b["unit"], b["width"], b["height"]), ("px", 100, 60))
+
     def test_出してよい名前(self):
         self.assertTrue(pi.safe_name("F_C_10.png"))
         for bad in ("../B_A_01.png", "B_A_01.png/..", "JYOUBAN.csv", "B_A_1.png", "", "x\\B_A_01.png"):

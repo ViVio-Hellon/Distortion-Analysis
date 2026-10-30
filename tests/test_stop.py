@@ -33,6 +33,8 @@ def _start_tool():
 @unittest.skipIf(os.name == "nt", "Linux のプロセスで確かめる")
 class 本物のツールを止める(unittest.TestCase):
     def setUp(self):
+        if not lg.is_port_free(lg.base_port()):
+            self.skipTest("既定のポートを別のツールが使っています(そちらに合流してしまう)")
         lg.remove_lock()
         self.proc, self.info = _start_tool()
 

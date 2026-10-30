@@ -73,21 +73,19 @@ function hizumiPanel(h) {
     el("div", { class: "scroll" }, el("table", { class: "hz compact" }, head, ...rows)));
 }
 
-// 数値(歪情報・板厚情報・歪算出)をタイルで上に並べる
-function tilesPanel(h, it) {
-  const tile = (k, v, u) => el("div", { class: "tile" }, el("div", { class: "k" }, k), el("div", { class: "v" }, v), el("div", { class: "u" }, u));
-  const tiles = [];
-  if (h) {
-    const st = h.stats;
-    tiles.push(tile("歪 平均値", st.average, "μm"), tile("最大値", st.maximum, "μm"), tile("最小値", st.minimum, "μm"),
-      tile("差", st.difference, "μm"), tile("幅反り", st.haba, "μm"), tile("丈反り", st.take, "μm"));
-  }
-  if (h && it) tiles.push(el("div", { class: "tile sep" }));
-  if (it) tiles.push(tile("板厚 平均値", it.average, "mm"), tile("最大値", it.maximum, `差 ${it.max_diff}`), tile("最小値", it.minimum, `差 ${it.min_diff}`));
-  return el("div", { class: "panel" },
-    el("div", { class: "tiles" }, ...tiles),
-    h ? el("div", { class: "obl" }, el("span", { class: "small muted" }, "歪算出(μm)"),
-      ...h.oblique.map((o) => el("span", {}, el("b", {}, o.name), o.value))) : null);
+// 数値は1行にまとめる(歪は歪タブ、板厚は板厚タブの中だけ)
+const stat = (k, v, u) => el("span", { class: "st" }, el("b", {}, k), v, u ? el("i", {}, u) : "");
+function hizumiStats(h) {
+  const st = h.stats;
+  return el("div", { class: "statline" },
+    stat("歪 平均", st.average), stat("最大", st.maximum), stat("最小", st.minimum), stat("差", st.difference),
+    stat("幅反り", st.haba), stat("丈反り", st.take, "μm"),
+    el("span", { class: "sep" }),
+    el("span", { class: "st" }, el("b", {}, "歪算出(μm)")), ...h.oblique.map((o) => stat(o.name, o.value)));
+}
+function itaatsuStats(it) {
+  return el("div", { class: "statline" },
+    stat("板厚 平均", it.average, "mm"), stat("最大", it.maximum, `(差 ${it.max_diff})`), stat("最小", it.minimum, `(差 ${it.min_diff})`));
 }
 
 function itaatsuPanel(it) {
@@ -138,13 +136,57 @@ function viewerPanel() {
 
 const none = (text) => el("div", { class: "panel" }, el("p", { class: "muted", style: "margin:0" }, text));
 
+// 定盤歪 | 板歪可視化 の幅の比率(仕切りをドラッグ。ダブルクリックで半分ずつ。比率は覚える)
+const SPLIT_KEY = "aim.hzSplit";
+let split = 50;
+try { const v = parseFloat(localStorage.getItem(SPLIT_KEY)); if (v >= 15 && v <= 85) split = v; } catch (e) { /* 既定 */ }
+
+function fitTable(box) {
+  // 表を左の枠の幅に合わせて拡大・縮小する(比率を変えたら表の大きさも変わる)
+  const t = box?.querySelector("table.hz");
+  if (!t || !box.clientWidth) return;
+  t.style.zoom = "1";
+  const k = Math.min(1.6, Math.max(0.45, (box.clientWidth - 4) / t.offsetWidth));
+  t.style.zoom = String(k.toFixed(3));
+}
+
+function splitView(left, right) {
+  const wrap = el("div", { class: "hzsplit" });
+  const bar = el("div", { class: "hzbar", role: "separator", "aria-orientation": "vertical", title: "ドラッグで比率を変える(ダブルクリックで半分ずつ)" });
+  const apply = () => {
+    left.style.flexBasis = `${split}%`;
+    fitTable(left.querySelector(".scroll"));
+  };
+  bar.addEventListener("pointerdown", (e) => {
+    bar.setPointerCapture(e.pointerId);
+    wrap.classList.add("dragging");                 // 3D の iframe がポインタを取らないように
+    const move = (ev) => {
+      const r = wrap.getBoundingClientRect();
+      split = Math.min(85, Math.max(15, ((ev.clientX - r.left) / r.width) * 100));
+      apply();
+    };
+    const up = () => {
+      wrap.classList.remove("dragging");
+      bar.removeEventListener("pointermove", move);
+      try { localStorage.setItem(SPLIT_KEY, String(split.toFixed(1))); } catch (e2) { /* 保存できなくても動く */ }
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up, { once: true });
+    bar.addEventListener("pointercancel", up, { once: true });
+  });
+  bar.addEventListener("dblclick", () => { split = 50; apply(); try { localStorage.setItem(SPLIT_KEY, "50"); } catch (e) { /* なし */ } });
+  wrap.append(left, bar, right);
+  requestAnimationFrame(apply);
+  return wrap;
+}
+
 function render() {
   const h = last?.hizumi, it = last?.itaatsu;
-  document.getElementById("summary").replaceChildren(h || it ? tilesPanel(h, it) : "");
-  document.getElementById("tabHizumi").replaceChildren(h
-    ? el("div", { class: "hzrow" }, hizumiPanel(h), viewerPanel())
-    : none("この板には歪のデータ(JYOUBAN.csv)がありません。"));
-  document.getElementById("tabItaatsu").replaceChildren(it ? itaatsuPanel(it) : none("この板には板厚のデータ(ITAATSU.csv)がありません。"));
+  document.getElementById("tabHizumi").replaceChildren(...(h
+    ? [hizumiStats(h), splitView(hizumiPanel(h), viewerPanel())]
+    : [none("この板には歪のデータ(JYOUBAN.csv)がありません。")]));
+  document.getElementById("tabItaatsu").replaceChildren(...(it
+    ? [itaatsuStats(it), itaatsuPanel(it)] : [none("この板には板厚のデータ(ITAATSU.csv)がありません。")]));
   // 「異常値除去 / 未処理」は異常値があるときだけ出す
   document.getElementById("anomalySeg").hidden = !(h && h.anomaly_found > 0);
   tabBadges();
@@ -179,6 +221,7 @@ function setTab(t) {
     viewerFrame.setAttribute("src", viewerFrame.dataset.src);
   }
   if (t === "img") layoutImgs();
+  if (t === "hizumi") fitTable(document.querySelector("#tabHizumi .scroll"));
 }
 document.querySelectorAll("#anaTabs [data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 
@@ -199,25 +242,28 @@ document.getElementById("btnExcel").addEventListener("click", (e) => busy(e.curr
   toast(r.message, "ok");
 }));
 
-// ---- 画像検査(P00n 直下の F_/B_ 画像を A〜C × 1〜10 で枠なしにつなぎ、枠の中を拡大) ----
-// 座標は「つないだ1枚の画素」(幅 10×W、高さ 3×H。W×H は画像1枚の大きさ)で持つ。
+// ---- 表面写真(P00n 直下の F_/B_ 画像を A〜C × 1〜10 で枠なしにつなぎ、枠の中を拡大) ----
+// 座標は「板の上の実寸(mm)」で持つ。検査機の画素は正方形ではない(横 0.30mm・縦 0.26mm など)ので、
+// 画素のまま並べると板がつぶれて見える。サーバが {面}_Image.dat の解像度と {面}_HYOUMEN2.csv の位置から
+// 各画像の [左, 上, 幅, 高さ] を出す(無い板は画素の格子 = unit "px")。
 let imgs = null;
 let imgSide = localStorage.getItem("aim.imgSide") || "F";
-const view = { W: 1074, H: 2098, rows: [], cols: [], cells: [], z: 0.25, cx: 0, cy: 0, ovScale: 1 };
-try { const z = parseFloat(localStorage.getItem("aim.imgZoom")); if (z > 0) view.z = z; } catch (e) { /* 既定 */ }
+const view = { TW: 1, TH: 1, res: 1, rows: [], cols: [], cells: [], side: null, z: 0, cx: 0, cy: 0, ovScale: 1 };
+const ZOOM_KEY = "aim.imgZoomPx";        // 拡大率は「画像の1画素が画面の何px か」で覚える(単位に左右されない)
+let zoomPx = 0.5;
+try { const z = parseFloat(localStorage.getItem(ZOOM_KEY)); if (z > 0) zoomPx = z; } catch (e) { /* 既定 */ }
 
 function imgUrl(name, v) {
   return reportUrl("/api/plate/image", { ...ctxParams(ctx), name, v });
 }
 
 function mosaic(target) {
-  // 30枠を1枚に並べる(画像の無い枠は何も置かない=地の色)
-  const { W, H } = view;
-  target.style.width = `${10 * W}px`;
-  target.style.height = `${3 * H}px`;
+  // 30枠を1枚に並べる(画像の無い枠は何も置かない=地の色)。画像は実寸の枠いっぱいに描く(画素が正方形でないぶんを直す)
+  target.style.width = `${view.TW}px`;
+  target.style.height = `${view.TH}px`;
   target.replaceChildren(...view.cells.map((c) => el("img", {
     src: imgUrl(c.name, c.v), alt: c.name, decoding: "async", draggable: "false",
-    style: `left:${(c.col - 1) * W}px;top:${view.rows.indexOf(c.row) * H}px;width:${W}px;height:${H}px`,
+    style: `left:${c.rect[0]}px;top:${c.rect[1]}px;width:${c.rect[2]}px;height:${c.rect[3]}px`,
   })));
 }
 
@@ -227,86 +273,100 @@ function renderImgs() {
     el("input", { type: "radio", name: "imgSide", value: s.side, checked: s.side === side.side,
       onchange: () => { imgSide = s.side; localStorage.setItem("aim.imgSide", s.side); renderImgs(); } }),
     el("span", {}, `${s.name}(${s.count})`))));
+  const real = side.unit === "mm";
   document.getElementById("imgInfo").textContent = imgs.total
-    ? `${ctx.plate}　表面 ${imgs.sides[0].count} 枚・裏面 ${imgs.sides[1].count} 枚`
+    ? `${ctx.plate}　表面 ${imgs.sides[0].count} 枚・裏面 ${imgs.sides[1].count} 枚` +
+      (real ? `　実寸で表示(1画素 横 ${side.res[0]}mm・縦 ${side.res[1]}mm)` : "　画素のまま表示(解像度・位置のファイルなし)")
     : `${ctx.plate} には画像検査の画像がありません`;
-  [view.W, view.H] = side.size || [1074, 2098];
-  view.rows = side.rows;
-  view.cols = side.cols;
-  view.cells = side.cells;
-  const cols = document.getElementById("ovCols");
-  cols.style.gridTemplateColumns = "repeat(10, 1fr)";
-  cols.replaceChildren(...side.cols.map((c) => el("div", {}, String(c))));
-  const rows = document.getElementById("ovRows");
-  rows.style.gridTemplateRows = "repeat(3, 1fr)";
-  rows.replaceChildren(...side.rows.map((r) => el("div", {}, r)));
+  if (view.side !== side.side) { view.cx = 0; view.cy = 0; }
+  view.side = side.side;
+  view.TW = side.width; view.TH = side.height;
+  view.res = real ? Math.min(side.res[0], side.res[1]) : 1;     // 1画素の大きさ(拡大率の換算)
+  view.rows = side.rows; view.cols = side.cols; view.cells = side.cells;
+  view.rowCenters = side.row_centers; view.colCenters = side.col_centers;
   mosaic(document.getElementById("ovMos"));
   mosaic(document.getElementById("zmMos"));
-  if (!view.cx) { view.cx = 5 * view.W; view.cy = 1.5 * view.H; }
+  if (!view.cx) { view.cx = view.TW / 2; view.cy = view.TH / 2; }
   layoutImgs();
 }
 
 function layoutImgs() {
   if (!imgs || document.getElementById("imgPanel").hidden) return;   // 隠れている間は大きさが測れない
-  const { W, H } = view;
   const ov = document.getElementById("ov");
   const maxW = ov.parentElement.clientWidth - 22;
-  const maxH = Math.max(240, window.innerHeight - Math.max(0, ov.getBoundingClientRect().top) - 90);
-  const ovW = Math.min(maxW, maxH * (10 * W) / (3 * H));
-  view.ovScale = ovW / (10 * W);
+  const maxH = Math.max(320, window.innerHeight - Math.max(0, ov.getBoundingClientRect().top) - 70);
+  const ovW = Math.min(maxW, maxH * view.TW / view.TH);
+  view.ovScale = ovW / view.TW;
+  const ovH = view.TH * view.ovScale;
   ov.style.width = `${ovW}px`;
-  ov.style.height = `${3 * H * view.ovScale}px`;
+  ov.style.height = `${ovH}px`;
   ov.style.flex = "none";
-  document.getElementById("ovCols").style.width = `${ovW}px`;
-  document.getElementById("ovRows").style.height = ov.style.height;
+  // 見出し(列 1〜10・行 A〜C)は各画像の中心に置く
+  const cols = document.getElementById("ovCols");
+  cols.style.width = `${ovW}px`;
+  cols.replaceChildren(...view.cols.map((c, i) => el("span", { style: `left:${view.colCenters[i] * view.ovScale}px` }, String(c))));
+  const rows = document.getElementById("ovRows");
+  rows.style.height = `${ovH}px`;
+  rows.replaceChildren(...view.rows.map((r, i) => el("span", { style: `top:${view.rowCenters[i] * view.ovScale}px` }, r)));
   document.getElementById("ovMos").style.transform = `scale(${view.ovScale})`;
   const zm = document.getElementById("zm");
-  zm.style.height = ov.style.height;
-  // 拡大率の下限 = 1枚全体が拡大側に入る大きさ
+  zm.style.height = `${Math.max(ovH, 320)}px`;
+  // 拡大率の下限 = 板全体が拡大側に入る大きさ、上限 = 画像の1画素が画面の 3px
   const zr = document.getElementById("zmRange");
-  const minZ = Math.min(zm.clientWidth / (10 * W), zm.clientHeight / (3 * H));
-  zr.min = String(Math.max(0.01, +minZ.toFixed(3)));
+  const minZ = Math.min(zm.clientWidth / view.TW, zm.clientHeight / view.TH);
+  zr.min = String(minZ);
+  zr.max = String(3 / view.res);
+  zr.step = "any";
+  view.z = zoomPx / view.res;
   updateZoom();
 }
 
 function clampCenter() {
   const zm = document.getElementById("zm");
   const hw = zm.clientWidth / view.z / 2, hh = zm.clientHeight / view.z / 2;
-  const TW = 10 * view.W, TH = 3 * view.H;
+  const { TW, TH } = view;
   view.cx = hw * 2 >= TW ? TW / 2 : Math.min(Math.max(view.cx, hw), TW - hw);
   view.cy = hh * 2 >= TH ? TH / 2 : Math.min(Math.max(view.cy, hh), TH - hh);
+}
+
+function cellAt(x, y) {
+  // 中心がどの枠か(重なっているところは後に描いた枠)
+  let hit = null;
+  for (const c of view.cells) {
+    const [l, t, w, h] = c.rect;
+    if (x >= l && x < l + w && y >= t && y < t + h) hit = c;
+  }
+  return hit;
 }
 
 function updateZoom() {
   const zr = document.getElementById("zmRange");
   view.z = Math.min(Math.max(view.z, +zr.min), +zr.max);
   zr.value = String(view.z);
+  zoomPx = view.z * view.res;
   clampCenter();
   const zm = document.getElementById("zm");
-  const vw = zm.clientWidth / view.z, vh = zm.clientHeight / view.z;    // 拡大側に見えている範囲(画素)
+  const vw = zm.clientWidth / view.z, vh = zm.clientHeight / view.z;    // 拡大側に見えている範囲
   const x0 = view.cx - vw / 2, y0 = view.cy - vh / 2;
   document.getElementById("zmMos").style.transform = `translate(${-x0 * view.z}px, ${-y0 * view.z}px) scale(${view.z})`;
   const f = document.getElementById("ovFrame"), s = view.ovScale;
   f.style.left = `${x0 * s}px`; f.style.top = `${y0 * s}px`;
   f.style.width = `${vw * s}px`; f.style.height = `${vh * s}px`;
-  document.getElementById("zmText").textContent = `${view.z.toFixed(3)} 倍`;
-  const r = view.rows[Math.min(2, Math.max(0, Math.floor(view.cy / view.H)))];
-  const c = view.cols[Math.min(9, Math.max(0, Math.floor(view.cx / view.W)))];
-  document.getElementById("zmPos").textContent = r && c ? `中心 ${r}-${c}` : "";
-  try { localStorage.setItem("aim.imgZoom", String(view.z)); } catch (e) { /* 保存できなくても動く */ }
+  document.getElementById("zmText").textContent = `${zoomPx.toFixed(2)} 倍`;
+  const c = cellAt(view.cx, view.cy);
+  document.getElementById("zmPos").textContent = c ? `中心 ${c.row}-${c.col}` : "";
+  try { localStorage.setItem(ZOOM_KEY, String(zoomPx)); } catch (e) { /* 保存できなくても動く */ }
 }
 
 function setZoom(z, keep = null) {
-  // keep: 拡大側でこの点(画素)を同じ画面位置に保つ(ホイールのとき)
+  // keep: 拡大側でこの点を同じ画面位置に保つ(ホイールのとき)
+  const zr = document.getElementById("zmRange");
+  const zz = Math.min(Math.max(z, +zr.min), +zr.max);
   if (keep) {
-    const old = view.z;
-    const zz = Math.min(Math.max(z, +document.getElementById("zmRange").min), 2);
-    const px = (keep.x - view.cx) * old, py = (keep.y - view.cy) * old;    // 中心からの画面上のずれ
+    const px = (keep.x - view.cx) * view.z, py = (keep.y - view.cy) * view.z;
     view.cx = keep.x - px / zz; view.cy = keep.y - py / zz;
-    view.z = zz;
-  } else {
-    view.z = z;
   }
+  view.z = zz;
   updateZoom();
 }
 
@@ -363,7 +423,7 @@ function setZoom(z, keep = null) {
 document.getElementById("zmRange").addEventListener("input", (e) => setZoom(parseFloat(e.target.value)));
 document.getElementById("zmIn").addEventListener("click", () => setZoom(view.z * 1.25));
 document.getElementById("zmOut").addEventListener("click", () => setZoom(view.z / 1.25));
-window.addEventListener("resize", () => layoutImgs());
+window.addEventListener("resize", () => { layoutImgs(); fitTable(document.querySelector("#tabHizumi .scroll")); });
 
 async function loadImgs() {
   const panel = document.getElementById("imgPanel");

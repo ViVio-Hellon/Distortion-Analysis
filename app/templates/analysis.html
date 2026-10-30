@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="panel toolbar" style="margin-bottom:10px">
+<div class="panel toolbar compact" style="margin-bottom:6px">
   <strong id="target" class="muted">ロット・板が選ばれていません(工程①で選択)</strong>
   <div class="seg" role="radiogroup" aria-label="歪データ処理" id="anomalySeg" hidden>
     <label><input type="radio" name="anomaly" value="1" checked><span>異常値除去</span></label>
@@ -18,8 +18,7 @@
   <button type="button" class="btn" id="btnPrint" disabled>印刷用ページ</button>
   <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
 </div>
-<p class="small muted" style="margin:0 0 8px" id="loadedNote"></p>
-<div id="summary"></div>
+<p class="small muted" style="margin:0 0 4px" id="loadedNote"></p>
 <div class="subtabs anatabs" role="tablist" aria-label="表示する内容" id="anaTabs">
   <button type="button" class="subtab" role="tab" data-tab="hizumi" id="tabBtnHizumi">歪</button>
   <button type="button" class="subtab" role="tab" data-tab="itaatsu" id="tabBtnItaatsu">板厚</button>
@@ -34,7 +33,7 @@
     <div class="seg" role="radiogroup" aria-label="面" id="imgSide"></div>
     <button type="button" class="btn sm" id="imgReload">読み直す</button>
   </div>
-  <p class="small muted" style="margin:4px 0 6px">板フォルダの画像を枠なしでつないで1枚にしています(表面は上から C・B・A、裏面は上から A・B・C。左が 1)。緑の枠をドラッグ(または押した所へ移動)すると、枠の中を右に拡大します。拡大はスライダー・＋−・ホイールで変えられます。</p>
+  <p class="small muted" style="margin:2px 0 4px">板の上の実寸どおりに画像をつないでいます(表面は上から C・B・A、裏面は上から A・B・C。左が 1)。緑の枠をドラッグ(または押した所へ移動)すると枠の中を右に拡大します。拡大はスライダー・＋−・ホイール。</p>
   <div class="imgview" id="imgView">
     <div class="ovside">
       <div class="ovcols" id="ovCols"></div>

@@ -219,3 +219,29 @@ button.subtab{cursor:pointer;font:inherit;font-size:14px}
 .subtab small.muted{color:var(--muted)}
 .subtab.on small.muted{color:inherit}
 .seg[hidden],.subtabs [hidden]{display:none}
+/* 歪・板厚: 数値は1行・定盤歪と 3D の比率を仕切りで変える */
+.toolbar.compact{padding:5px 10px;gap:6px}
+.toolbar.compact .btn{padding:4px 11px;font-size:13px}
+.toolbar.compact #target{font-size:14px}
+.statline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:5px 12px;margin-bottom:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;font-size:13.5px}
+.statline .st{font-family:var(--f-num);font-weight:700;white-space:nowrap}
+.statline .st b{font-family:var(--f-body, inherit);font-weight:400;color:var(--muted);margin-right:5px;font-size:12px}
+.statline .st i{font-style:normal;font-weight:400;color:var(--muted);margin-left:3px;font-size:11.5px}
+.statline .sep{width:1px;align-self:stretch;background:var(--line)}
+.hzsplit{display:flex;align-items:stretch}
+.hzsplit>.panel{min-width:0;margin:0}
+.hzsplit>.panel:first-child{flex:0 0 50%;overflow:hidden}
+.hzsplit .viewerpane{flex:1 1 0;display:flex;flex-direction:column}
+.hzsplit .viewerpane .viewerframe{flex:1 1 auto;min-height:520px;height:auto}
+.hzsplit .scroll{overflow:auto}
+.hzbar{flex:0 0 12px;cursor:col-resize;position:relative;touch-action:none}
+.hzbar::after{content:"";position:absolute;left:4px;right:4px;top:calc(50% - 30px);height:60px;border-radius:3px;background:var(--line)}
+.hzbar:hover::after,.hzsplit.dragging .hzbar::after{background:var(--accent)}
+.hzsplit.dragging{user-select:none}
+.hzsplit.dragging iframe{pointer-events:none}
+/* 表面写真: 見出しは各画像の中心に置く・画像の縦横比は崩さない */
+.ovcols{display:block;position:relative;height:18px}
+.ovcols span{position:absolute;top:0;transform:translateX(-50%)}
+.ovrows{display:block;position:relative}
+.ovrows span{position:absolute;left:0;right:0;transform:translateY(-50%)}
+.mos img{object-fit:fill}   /* 画素は正方形ではないので、実寸の枠いっぱいに伸ばす */
