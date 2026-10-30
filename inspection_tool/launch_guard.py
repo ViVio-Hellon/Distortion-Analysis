@@ -177,6 +177,49 @@ def is_process_alive(pid: int) -> bool:
     return True
 
 
+def process_command_line(pid: int) -> str:
+    """そのPIDが何を実行しているか(停止前の確認。取れなければ空 → 呼び出し側は落とさない)。
+
+    Python をプロセス名だけで一括終了しない(同じ PC の別の Python アプリを巻き添えにしない)。
+    wmic は新しい Windows(11 24H2〜)には無いので、無ければ PowerShell で引く。
+    """
+    if pid <= 0:
+        return ""
+    if os.name == "nt":
+        return _command_line_wmic(pid) or _command_line_powershell(pid)
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+    except OSError:
+        return ""
+
+
+def _command_line_wmic(pid: int) -> str:
+    try:
+        out = subprocess.run(["wmic", "process", "where", f"ProcessId={pid}", "get", "CommandLine", "/format:list"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log.info("wmic を実行できませんでした(PowerShell で引きます): %s", e)
+        return ""
+    for line in (out.stdout or "").splitlines():
+        if line.startswith("CommandLine="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def _command_line_powershell(pid: int) -> str:
+    script = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                             capture_output=True, text=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("PowerShell でもコマンドラインを引けませんでした: %s", e)
+        return ""
+    return (out.stdout or "").strip()
+
+
 def local_request(url: str, *, timeout: float, data: Optional[bytes] = None, headers: Optional[dict] = None):
     req = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data is not None else "GET")
     return _LOCAL_OPENER.open(req, timeout=timeout)
