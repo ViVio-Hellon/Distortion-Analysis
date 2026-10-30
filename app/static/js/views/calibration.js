@@ -47,8 +47,12 @@ function renderRecords() {
       el("td", {}, valueInput(r, 24, 0, "s"))));
   }
   document.getElementById("records").replaceChildren(el("table", { class: "calrec" }, el("thead", {}, head1, head2), el("tbody", {}, ...rows)));
-  const title = String(vals.C3 || "").trim();
-  document.getElementById("calTitle").textContent = title ? `校正記録 ${title}` : "校正記録";
+  // 月の見出し(C3)。旧ブックは先頭の空白で位置を合わせていたので、空白はそのまま残す
+  const raw = String(vals.C3 ?? "");
+  const lead = (raw.match(/^[\s\u3000]*/) || [""])[0];
+  const month = document.getElementById("calMonth");
+  month.value = raw.slice(lead.length);
+  month.onchange = () => edit({ C3: month.value.trim() ? lead + month.value.trim() : "" });
 }
 
 function renderSettings() {

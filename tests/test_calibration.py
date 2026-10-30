@@ -201,6 +201,23 @@ class 画面と印刷(unittest.TestCase):
         self.assertIn("許容値 北", r.get_json()["error"]["message"])
         self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"AD2": "0.15"}}, headers=self.H)
 
+    def test_測定値と月を書き換えて判定し直す(self):
+        """測定値の書き換え(訂正)ができ、判定Only で判定し直される。月の見出し(C3)も書き換えられる。"""
+        st = self.state()
+        r = self.c.post("/api/calib/edit", json={"version": st["version"], "cells": {"C30": "1529.0", "C3": "　　2026 年10月"}},
+                        headers=self.H)
+        st = r.get_json()
+        self.assertEqual((st["sheet"]["values"]["C30"], st["sheet"]["values"]["C3"]), (1529.0, "　　2026 年10月"))
+        st = self.c.post("/api/calib/judge", json={"version": st["version"]}, headers=self.H).get_json()
+        self.assertEqual(st["sheet"]["values"]["D30"], "○")
+        st = self.c.post("/api/calib/edit", json={"version": st["version"], "cells": {"C30": "1527.0"}}, headers=self.H).get_json()
+        st = self.c.post("/api/calib/judge", json={"version": st["version"]}, headers=self.H).get_json()
+        self.assertLess(st["sheet"]["values"]["D30"], 0)                 # 訂正した値で判定し直した(下限割れ)
+        html = self.c.get("/report/calibration", headers={"Host": "127.0.0.1"}, query_string={"t": "test-token"})
+        self.assertIn("2026 年10月", html.get_data(as_text=True))
+        self.assertIn("両面印刷", html.get_data(as_text=True))
+        html.close()
+
     def test_印刷はVBAの紙面と同じく2ページ(self):
         r = self.c.get("/report/calibration", headers={"Host": "127.0.0.1"}, query_string={"t": "test-token"})
         html = r.get_data(as_text=True)

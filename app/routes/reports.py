@@ -124,11 +124,12 @@ def calib_display(v, r: int, c: int) -> str:
 @bp.get("/report/calibration")
 def report_calibration():
     """VBA の校正記録シートと同じ紙面(B1:AJ40・A4 縦・43%・横は中央)。セルの大きさは変えず、
-    入りきらない文字だけ小さくする。"""
+    入りきらない文字だけ小さくする。列で 2 ページ(表=記録 B〜W・裏=基準値 X〜AJ)。両面印刷で1枚にする。"""
     from inspection_tool import hyoudai_view
     with db.reading() as conn:
         s, _ver = cal.load_sheet(conn)
-    return _html(hyoudai_view.render_page(cal.print_sheet(s), "校正記録"))
+    return _html(hyoudai_view.render_page(cal.print_sheet(s), "校正記録",
+                                          note="両面印刷(表=記録・裏=基準値で1枚)にしてください。"))
 
 
 @bp.post("/api/excel/calibration")

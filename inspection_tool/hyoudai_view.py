@@ -272,7 +272,7 @@ FIT_JS = ("function fit(){var tds=document.querySelectorAll('table.xs td');for(v
           "fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);")
 
 
-def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0) -> str:
+def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0, note: str = "") -> str:
     bodies, setup = pages(ws)
     pw, ph = setup["paper"]
     ml, mr, mt, mb = setup["margins_mm"]
@@ -286,7 +286,7 @@ def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0
     html_pages = "".join(f'<div class="pg"><div class="in">{b}</div></div>' for b in bodies)
     bar = ('<div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button>'
            '<button type="button" id="doClose">閉じる</button>'
-           f'<span class="note">印刷ダイアログで用紙(A4・{"横" if setup["landscape"] else "縦"})と'
+           f'<span class="note">{esc(note) if note else ""}印刷ダイアログで用紙(A4・{"横" if setup["landscape"] else "縦"})と'
            '倍率「100%(既定)」を確認してください。</span></div>')
     script = ("<script>(function(){var p=document.getElementById('doPrint');if(p)p.addEventListener('click',"
               "function(){window.print();});var c=document.getElementById('doClose');if(c)c.addEventListener("
