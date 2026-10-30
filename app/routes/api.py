@@ -260,6 +260,14 @@ def calib_settings():
     return jsonify(workspace.calib_state())
 
 
+@bp.post("/api/calib/baselines")
+@refusals
+def calib_baselines():
+    """校正板の寸法の組(日ごとの入れ直し)。"""
+    workspace.calib_set_baselines(int(body().get("version", 0)), list(body().get("baselines") or []))
+    return jsonify(workspace.calib_state())
+
+
 @bp.post("/api/calib/edit")
 @refusals
 def calib_edit():

@@ -54,9 +54,14 @@ class CalibSheet:
         doc = doc or {}
         self.values: dict[str, Any] = dict(doc.get("values", {}))
         self.styles: dict[str, dict] = dict(doc.get("styles", {}))
+        # 校正板の寸法の組(日ごとに入れ直したもの)。無ければ Z10:Z15・Z18:Z23 の1組(1日から)
+        self.baselines: list[dict] = [dict(b) for b in doc.get("baselines") or []]
 
     def to_doc(self) -> dict:
-        return {"values": self.values, "styles": self.styles}
+        out: dict[str, Any] = {"values": self.values, "styles": self.styles}
+        if self.baselines:
+            out["baselines"] = self.baselines
+        return out
 
     def get(self, r: int, c: int) -> Any:
         return self.values.get(_ref(r, c))
@@ -113,16 +118,91 @@ class CalibSettingMissing(ValueError):
     pass
 
 
+# ---------------------------------------------------------------------------
+# 校正板の寸法の入れ直し(利用者の指示)
+#
+# 校正板の寸法は気温で変わるので、急に暑く(寒く)なると許容値から外れることがあり、そのときの寸法を
+# 入れ直していた。VBA は Z 列の1組で全行を判定し直すため、入れ直すと前の日の行が外れることがあった。
+# 寸法を「何日から使うか」と組にして持ち、各行(日)はその日に効いている組で判定する。
+#   {"from": 日(1〜31), "human": {C..G: 人測定平均値}, "true12": {C..G: 1*2 真値}, "memo": 測った日・気温など}
+# いちばん新しい組を Z10:Z15・Z18:Z23・Z8 にも写す(VBA と同じ番地に見える。印刷の基準値の欄)。
+# ---------------------------------------------------------------------------
+
+NAMES = [name for name, _l in TOUCH_ITEMS]
+
+
+def _num_or_none(v: Any) -> Optional[float]:
+    return vc.to_double(v) if v not in (None, "") and vc.is_numeric(v) else None
+
+
+def baselines(s: CalibSheet) -> list[dict]:
+    """校正板の寸法の組(1日からの順)。入れ直していなければ Z 列の1組。"""
+    if s.baselines:
+        return sorted(s.baselines, key=lambda b: int(b["from"]))
+    return [{"from": 1, "human": {n: _num_or_none(s.values.get(HUMAN_REFS[n])) for n in NAMES},
+             "true12": {n: _num_or_none(s.values.get(TRUE12_REFS[n])) for n in NAMES},
+             "memo": str(s.values.get(MEMO_REFS["touch"]) or "")}]
+
+
+def set_baselines(s: CalibSheet, items: list[dict]) -> None:
+    """組を入れる(1日からの組が要る)。いちばん新しい組を Z 列とメモ(Z8)に写す。"""
+    items = sorted(items, key=lambda b: int(b["from"]))
+    if not items or int(items[0]["from"]) != 1:
+        raise ValueError("1日から使う校正板の寸法が要ります")
+    days = [int(b["from"]) for b in items]
+    if len(set(days)) != len(days) or not all(1 <= d <= 31 for d in days):
+        raise ValueError("使い始める日は 1〜31 で、組ごとに違う日にしてください")
+    s.baselines = [{"from": int(b["from"]), "human": {n: _num_or_none((b.get("human") or {}).get(n)) for n in NAMES},
+                    "true12": {n: _num_or_none((b.get("true12") or {}).get(n)) for n in NAMES},
+                    "memo": str(b.get("memo") or "")} for b in items]
+    latest = s.baselines[-1]
+    for n in NAMES:
+        for refs, key in ((HUMAN_REFS, "human"), (TRUE12_REFS, "true12")):
+            v = latest[key][n]
+            if v is None:
+                s.values.pop(refs[n], None)
+            else:
+                s.values[refs[n]] = v
+    if latest["memo"]:
+        s.values[MEMO_REFS["touch"]] = latest["memo"]
+    else:
+        s.values.pop(MEMO_REFS["touch"], None)
+
+
+def baseline_index(sets: list[dict], row: int) -> int:
+    """その行(日 = 行 − 8)に効いている組の番号(0 から)。"""
+    day = row - 8
+    idx = 0
+    for i, b in enumerate(sets):
+        if int(b["from"]) <= day:
+            idx = i
+    return idx
+
+
+def row_baselines(s: CalibSheet) -> dict[int, int]:
+    """行 → 組の番号(画面・印刷の印に使う)。"""
+    sets = baselines(s)
+    return {row: baseline_index(sets, row) for row in range(FIRST_ROW, LAST_ROW + 1)}
+
+
 def missing_settings(s: CalibSheet) -> list[str]:
     """判定に要る基準値のうち、入っていないもの(名前)。1*2 真値は 1*2 フラグの行があるときだけ要る。"""
     def empty(ref: str) -> bool:
         v = s.values.get(ref)
         return v in (None, "") or not vc.is_numeric(v)
-    out = [f"人測定平均値 {lbl}" for name, lbl in TOUCH_ITEMS if empty(HUMAN_REFS[name])]
+    sets = baselines(s)
+    many = len(sets) > 1
+    out = []
+    for i, b in enumerate(sets):
+        tag = f"({b['from']}日〜)" if many else ""
+        out += [f"人測定平均値 {lbl}{tag}" for name, lbl in TOUCH_ITEMS if b["human"].get(name) is None]
     out += [f"ブロックゲージ {k}mm" for k, ref in LASER_REFS.items() if empty(ref)]
     out += [f"許容値 {k}" for k, ref in LASER_TOL_REFS.items() if empty(ref)]
-    if any(s.get(r, 24) not in (None, "") for r in range(FIRST_ROW, LAST_ROW + 1)):
-        out += [f"1*2真値 {lbl}" for name, lbl in TOUCH_ITEMS if empty(TRUE12_REFS[name])]
+    flagged = {baseline_index(sets, r) for r in range(FIRST_ROW, LAST_ROW + 1) if s.get(r, 24) not in (None, "")}
+    for i in sorted(flagged):
+        b = sets[i]
+        tag = f"({b['from']}日〜)" if many else ""
+        out += [f"1*2真値 {lbl}{tag}" for name, lbl in TOUCH_ITEMS if b["true12"].get(name) is None]
     return out
 
 
@@ -165,6 +245,9 @@ def clear(s: CalibSheet) -> None:
         for c in range(3, 24):
             s.set(r, c, None)
         s.values[f"B{r}"] = f"{r - 8}日"
+    if s.baselines:                       # 新しい月は、いちばん新しい校正板の寸法を 1日から使う
+        latest = dict(baselines(s)[-1], **{"from": 1})
+        set_baselines(s, [latest])
 
 
 # ---------------------------------------------------------------------------
@@ -280,18 +363,27 @@ _TOUCH = [
 _TOL = {"C": 0.5, "D": 0.5, "E": 0.5, "A": 0.5, "B": 0.5, "G": 1.0}
 
 
-def _touch_judge_row(s: CalibSheet, row: int, base_row: int) -> None:
-    """1行分の判定。基準は Z(base_row..base_row+5)、下限・上限・許容を AA..AC へ書く。"""
-    bounds = {}
-    for n, (name, _v, _r, _x) in enumerate(_TOUCH):
-        center = _fmt_dbl(s.get(base_row + n, 26), 1)
+def _bounds(centers: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """基準(Z 列の値)と許容差から下限・上限(VBA と同じく小数1桁に丸める)。"""
+    out = {}
+    for name, _v, _r, _x in _TOUCH:
+        center = _fmt_dbl(centers.get(name), 1)
         tol = _TOL[name]
-        hi = vc.to_double(vc.format_fixed(center + tol, 1))
-        lo = vc.to_double(vc.format_fixed(center - tol, 1))
-        s.set(base_row + n, 29, tol)
+        out[name] = (vc.to_double(vc.format_fixed(center - tol, 1)), vc.to_double(vc.format_fixed(center + tol, 1)))
+    return out
+
+
+def _write_bounds(s: CalibSheet, base_row: int, centers: dict[str, Any]) -> None:
+    """下限・上限・許容を AA..AC(base_row..base_row+5)へ書く(VBA と同じ番地。いちばん新しい組)。"""
+    for n, (name, (lo, hi)) in enumerate(_bounds(centers).items()):
+        s.set(base_row + n, 29, _TOL[name])
         s.set(base_row + n, 27, lo)
         s.set(base_row + n, 28, hi)
-        bounds[name] = (lo, hi)
+
+
+def _touch_judge_row(s: CalibSheet, row: int, centers: dict[str, Any]) -> None:
+    """1行分の判定(centers はその行に効いている校正板の寸法)。"""
+    bounds = _bounds(centers)
     for name, vcol, rcol, xcol in _TOUCH:
         lo, hi = bounds[name]
         v = s.get(row, vcol)
@@ -327,11 +419,13 @@ def judge(s: CalibSheet) -> None:
         for a in (27, 28, 29):
             s.set(i, a, None)
     _laser_judge(s, er)
+    sets = baselines(s)
+    _write_bounds(s, 10, sets[-1]["human"])
     for row in range(FIRST_ROW, LAST_ROW + 1):
         c = s.get(row, 3)
         if not _is_num(c) or c == "" or s.get(row, 24) not in (None, ""):
             continue
-        _touch_judge_row(s, row, 10)
+        _touch_judge_row(s, row, sets[baseline_index(sets, row)]["human"])
 
 
 def judge_1x2(s: CalibSheet) -> None:
@@ -339,10 +433,12 @@ def judge_1x2(s: CalibSheet) -> None:
     for i in range(18, 24):
         for a in (27, 28, 29):
             s.set(i, a, None)
-    for row in range(FIRST_ROW, LAST_ROW + 1):
-        if s.get(row, 24) in (None, ""):
-            continue
-        _touch_judge_row(s, row, 18)
+    sets = baselines(s)
+    flagged = [row for row in range(FIRST_ROW, LAST_ROW + 1) if s.get(row, 24) not in (None, "")]
+    if flagged:
+        _write_bounds(s, 18, sets[-1]["true12"])
+    for row in flagged:
+        _touch_judge_row(s, row, sets[baseline_index(sets, row)]["true12"])
 
 
 # ---------------------------------------------------------------------------
@@ -396,7 +492,14 @@ def to_workbook(s: CalibSheet) -> xlsx_io.Workbook:
     """校正記録シートを1枚の xlsx に(`履歴保存` の `Worksheets.Copy` 相当: 値・色・大きさ)。"""
     wb = xlsx_io.Workbook()
     sh = wb.add_sheet("校正記録")
-    for ref, v in s.values.items():
+    values = dict(s.values)
+    sets = baselines(s)
+    for i, b in enumerate(sets[1:], start=1):
+        if FIRST_ROW <= 8 + int(b["from"]) <= LAST_ROW:
+            values[f"B{8 + int(b['from'])}"] = f"{b['from']}日{mark(i)}"
+    for (r, c), v in history_cells(s).items():
+        values[_ref(r, c)] = v
+    for ref, v in values.items():
         r, c = xlsx_io.split_ref(ref)
         st = s.styles.get(ref, {})
         fmt = ""
@@ -444,6 +547,35 @@ def import_sheet(values: dict[tuple[int, int], Any]) -> CalibSheet:
     return s
 
 
+CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+
+
+def mark(i: int) -> str:
+    return CIRCLED[i] if i < len(CIRCLED) else f"({i + 1})"
+
+
+HISTORY_TOP = 25      # 入れ直しの一覧を書く行(Y25〜。旧ブックのシートで空いている所)
+
+
+def history_cells(s: CalibSheet) -> dict[tuple[int, int], Any]:
+    """印刷・Excel 保存の2ページ目(裏)に書く「校正板の寸法の入れ直し」の一覧。入れ直していなければ空。"""
+    sets = baselines(s)
+    if len(sets) < 2:
+        return {}
+    out: dict[tuple[int, int], Any] = {(HISTORY_TOP, 25): "校正板の寸法の入れ直し(人測定平均値)"}
+    head = ["使い始め", *[lbl for _n, lbl in TOUCH_ITEMS], "メモ(測った日・気温)"]
+    for j, h in enumerate(head):
+        out[(HISTORY_TOP + 1, 25 + j)] = h
+    for i, b in enumerate(sets[:12]):
+        r = HISTORY_TOP + 2 + i
+        out[(r, 25)] = f"{mark(i)} {b['from']}日〜"
+        for j, n in enumerate(NAMES):
+            v = b["human"].get(n)
+            out[(r, 26 + j)] = "" if v is None else vc.to_double(vc.format_fixed(v, 1))
+        out[(r, 32)] = b.get("memo") or ""
+    return out
+
+
 def print_sheet(s: CalibSheet) -> "Sheet":
     """印刷用: 旧ブックの校正記録シートの書式(列幅・行の高さ・字・罫線・塗り・表示形式・印刷範囲 B1:AJ40・
     A4 縦 43%)の雛形に、校正記録の値と判定の色・大きさを重ねる。"""
@@ -459,6 +591,27 @@ def print_sheet(s: CalibSheet) -> "Sheet":
             f["fc"] = st["color"]
         if st.get("size"):
             f["sz"] = float(st["size"])
+    # 校正板の寸法を入れ直した日: 日付の欄に組の印(15日② など)、その行の上に太線
+    sets = baselines(s)
+    if len(sets) > 1:
+        for i, b in enumerate(sets):
+            row = 8 + int(b["from"])
+            if i > 0 and FIRST_ROW <= row <= LAST_ROW:
+                ws.put(row, 2, f"{b['from']}日{mark(i)}")
+                for c in range(2, 24):
+                    f = ws.fmt.setdefault((row, c), {})
+                    bd = list(f.get("bd") or ["", "", "", ""])
+                    bd[1] = "m"
+                    f["bd"] = bd
+        for (r, c), v in history_cells(s).items():
+            ws.put(r, c, v)
+            f = ws.fmt.setdefault((r, c), {})
+            f.update({"fn": "メイリオ", "sz": 16.0 if r == HISTORY_TOP else 12.0, "va": "c",
+                      "al": "l" if r == HISTORY_TOP or c in (25, 32) else "c"})
+            if r > HISTORY_TOP:
+                f["bd"] = ["t", "t", "t", "t"]
+            if isinstance(v, float):
+                f["nf"] = "0.0"
     return ws
 
 

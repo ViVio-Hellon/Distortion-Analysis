@@ -31,19 +31,26 @@ function valueInput(r, c, n, cls = "") {
 
 function renderRecords() {
   const vals = state.sheet.values;
-  const head1 = el("tr", {}, el("th", { rowspan: 2, class: "day" }, "日"), el("th", { rowspan: 2 }, "温度"),
+  const sets = state.settings.baselines, rowSets = state.settings.row_sets, many = sets.length > 1;
+  const head1 = el("tr", {}, el("th", { rowspan: 2, class: "day" }, "日"),
+    ...(many ? [el("th", { rowspan: 2, class: "bset", title: "その日の判定に使う校正板の寸法" }, "寸法")] : []),
+    el("th", { rowspan: 2 }, "温度"),
     el("th", { colspan: 12, class: "grp" }, "タッチセンサー(mm)"), el("th", { colspan: 8, class: "grp" }, "定盤レーザー(mm)"),
     el("th", { rowspan: 2 }, "0点", el("br"), "ｾｯﾄ"), el("th", { rowspan: 2, title: "この行を 1*2 真値で判定する(X 列)" }, "1*2"));
   const head2 = el("tr", {}, ...TOUCH.map(([n]) => el("th", { colspan: 2 }, n)), ...LASER.map(([n]) => el("th", { colspan: 2 }, n)));
   const rows = [];
   for (let r = 9; r <= 39; r++) {
     const has = TOUCH.some(([, c]) => vals[ref(r, c)] !== undefined && vals[ref(r, c)] !== "-") || LASER.some(([, c]) => typeof vals[ref(r, c)] === "number");
-    rows.push(el("tr", { class: has ? "has" : "" },
+    const si = rowSets[String(r)] ?? 0;
+    const start = many && si > 0 && Number(sets[si].from) === r - 8;
+    rows.push(el("tr", { class: (has ? "has" : "") + (start ? " bstart" : "") },
       el("th", { class: "day" }, String(vals[ref(r, 2)] ?? `${r - 8}日`)),
+      ...(many ? [el("td", { class: "bset" + (start ? " on" : ""), title: `校正板の寸法 ${mark(si)}(${sets[si].from}日〜)${sets[si].memo ? ` ${sets[si].memo}` : ""}` },
+        start ? `${mark(si)} 入れ直し` : mark(si))] : []),
       el("td", {}, valueInput(r, 1, 1, "t")),
-      ...TOUCH.flatMap(([, c]) => [el("td", {}, valueInput(r, c, 1)), el("td", { class: "jc" }, judgeCell(vals[ref(r, c + 1)], 1))]),
-      ...LASER.flatMap(([, c]) => [el("td", {}, valueInput(r, c, 3)), el("td", { class: "jc" }, judgeCell(vals[ref(r, c + 1)], 3))]),
-      el("td", {}, valueInput(r, 23, 0, "s")),
+      ...TOUCH.flatMap(([, c]) => [el("td", { class: c === 3 ? "gs" : "" }, valueInput(r, c, 1)), el("td", { class: "jc" }, judgeCell(vals[ref(r, c + 1)], 1))]),
+      ...LASER.flatMap(([, c]) => [el("td", { class: c === 15 ? "gs" : "" }, valueInput(r, c, 3)), el("td", { class: "jc" }, judgeCell(vals[ref(r, c + 1)], 3))]),
+      el("td", { class: "gs" }, valueInput(r, 23, 0, "s")),
       el("td", {}, valueInput(r, 24, 0, "s"))));
   }
   document.getElementById("records").replaceChildren(el("table", { class: "calrec" }, el("thead", {}, head1, head2), el("tbody", {}, ...rows)));
@@ -55,63 +62,98 @@ function renderRecords() {
   month.onchange = () => edit({ C3: month.value.trim() ? lead + month.value.trim() : "" });
 }
 
+// ---- 判定の基準値 ----
+// 校正板の寸法は気温で変わるので、日ごとに入れ直せる(組: 何日から使うか・人測定平均値・1*2真値・メモ)。
+// 各行(日)はその日に効いている組で判定する。前の日の行は前の寸法のまま。
+const MARK = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+const mark = (i) => MARK[i] || `(${i + 1})`;
+let draft = null, draftVer = -1, sel = 0, dirty = false;
+const show4 = (x) => (typeof x === "number" ? String(Math.round(x * 1e4) / 1e4) : (x ?? ""));
+
 function renderSettings() {
   const v = state.sheet.values, set = state.settings;
-  const num = (r, n = 1) => {
-    const x = v[r];
-    // 平均値は小数が長いので4桁まで見せる(入っている値は title に全部出す。書き換えなければそのまま)
-    const inp = el("input", { type: "text", class: "sv", "data-ref": r, value: typeof x === "number" ? String(Math.round(x * 1e4) / 1e4) : (x ?? ""),
-      inputmode: "decimal", title: `${r}${typeof x === "number" ? ` = ${x}` : ""}` });
-    return inp;
-  };
-  const memo = (r) => el("input", { type: "text", class: "memo", "data-ref": r, value: v[r] ?? "", placeholder: "例 2025.1.24" });
-  const range = (r, tol) => {
-    const x = v[r];
-    if (typeof x !== "number") return el("span", { class: "muted" }, "—");
-    const c = Number(fix(x, 1));
+  if (!draft || draftVer !== state.version) {
+    draft = JSON.parse(JSON.stringify(set.baselines));
+    draftVer = state.version; dirty = false;
+    sel = Math.min(sel, draft.length - 1);
+    if (sel < 0) sel = draft.length - 1;
+  }
+  const box = document.getElementById("settings");
+  const b = draft[sel];
+  const range = (x, tol) => {
+    const n = Number(x);
+    if (x === null || x === undefined || x === "" || Number.isNaN(n)) return el("span", { class: "muted" }, "—");
+    const c = Number(fix(n, 1));
     return el("span", { class: "rng" }, `${fix(c - tol, 1)}〜${fix(c + tol, 1)}`);
   };
+  const cellInput = (key, name) => {
+    const inp = el("input", { type: "text", class: "sv", value: show4(b[key][name]), inputmode: "decimal",
+      title: typeof b[key][name] === "number" ? `${b[key][name]}` : "" });
+    inp.addEventListener("change", () => { b[key][name] = inp.value.trim(); dirty = true; renderSettings(); });
+    return inp;
+  };
+  // 組の切り替え
+  const chips = el("div", { class: "bchips" },
+    ...draft.map((x, i) => el("button", { type: "button", class: "bchip" + (i === sel ? " on" : ""), onclick: () => { sel = i; renderSettings(); } },
+      `${mark(i)} ${x.from}日〜`)),
+    el("button", { type: "button", class: "bchip add", title: "その日の気温に合った校正板の寸法を入れ直す", onclick: () => {
+      const last = draft[draft.length - 1];
+      const day = Math.min(31, Math.max(set.next_day, Number(last.from) + 1));
+      draft.push({ from: day, human: { ...last.human }, true12: { ...last.true12 }, memo: "" });
+      sel = draft.length - 1; dirty = true; renderSettings();
+    } }, "＋ 入れ直す"));
+  const fromInput = el("input", { type: "number", min: 1, max: 31, class: "from", value: b.from, ...(sel === 0 ? { disabled: "", title: "1つ目は 1日から" } : {}) });
+  fromInput.addEventListener("change", () => { b.from = Number(fromInput.value); dirty = true; renderSettings(); });
+  const memoInput = el("input", { type: "text", class: "memo", value: b.memo || "", placeholder: "例 10/30 気温 12℃" });
+  memoInput.addEventListener("change", () => { b.memo = memoInput.value; dirty = true; });
+  const del = sel > 0 ? el("button", { type: "button", class: "btn sm danger", onclick: () => { draft.splice(sel, 1); sel = Math.max(0, sel - 1); dirty = true; renderSettings(); } }, "この組を消す") : "";
   const touch = el("table", { class: "settbl touch" },
     el("tr", {}, el("th", {}, "項目"), el("th", {}, "人測定平均値"), el("th", {}, "許容差"), el("th", {}, "○ の範囲"), el("th", {}, "1*2 真値")),
-    ...set.touch.map((t) => el("tr", {}, el("th", {}, t.label), el("td", {}, num(t.human)), el("td", { class: "tol" }, `±${t.tol.toFixed(1)}`),
-      el("td", {}, range(t.human, t.tol)), el("td", {}, num(t.true12)))));
+    ...set.touch.map((t) => el("tr", {}, el("th", {}, t.label), el("td", {}, cellInput("human", t.name)),
+      el("td", { class: "tol" }, `±${t.tol.toFixed(1)}`), el("td", {}, range(b.human[t.name], t.tol)), el("td", {}, cellInput("true12", t.name)))));
+  // 定盤レーザー(1組)
+  const num = (r) => el("input", { type: "text", class: "sv", "data-ref": r, value: show4(v[r]), inputmode: "decimal", title: r });
   const laser = el("table", { class: "settbl" },
     el("tr", {}, el("th", {}, ""), el("th", {}, "10mm"), el("th", {}, "15mm"), el("th", {}, "許容値 ±")),
     ...["北", "南"].map((side) => el("tr", {}, el("th", {}, side),
-      el("td", {}, num(set.laser.find((x) => x.name === `${side}10`).ref, 2)),
-      el("td", {}, num(set.laser.find((x) => x.name === `${side}15`).ref, 2)),
-      el("td", {}, num(set.laser_tol.find((x) => x.name === side).ref, 2)))));
-  const miss = set.missing.length
-    ? el("p", { class: "setmiss" }, `入っていない基準値: ${set.missing.join("・")}(判定できません)`) : "";
+      el("td", {}, num(set.laser.find((x) => x.name === `${side}10`).ref)),
+      el("td", {}, num(set.laser.find((x) => x.name === `${side}15`).ref)),
+      el("td", {}, num(set.laser_tol.find((x) => x.name === side).ref)))));
+  const laserMemo = el("input", { type: "text", class: "memo", "data-ref": set.memo.laser, value: v[set.memo.laser] ?? "", placeholder: "例 2025.1.24" });
+  const miss = set.missing.length ? el("p", { class: "setmiss" }, `入っていない基準値: ${set.missing.join("・")}(判定できません)`) : "";
   const save = el("button", { type: "button", class: "btn primary" }, "基準値を保存");
   const saveJudge = el("button", { type: "button", class: "btn" }, "保存して判定");
-  const box = document.getElementById("settings");
   box.replaceChildren(
     el("h2", {}, "判定の基準値"),
     el("p", { class: "small muted" }, "VBA ではシートの上に直接入れていた値です。校正値Save・判定Only はこの値で判定します。"),
     miss,
-    el("h3", {}, "タッチセンサー"),
-    el("p", { class: "small muted" }, "人測定平均値 ± 許容差に入れば ○。1*2 フラグの行は 1*2 真値で判定します。許容差は VBA と同じ固定値です。"),
+    el("h3", {}, "校正板の寸法(タッチセンサー)"),
+    el("p", { class: "small muted" }, "人測定平均値 ± 許容差に入れば ○(1*2 フラグの行は 1*2 真値)。気温で寸法が変わったら「＋ 入れ直す」で、その日から使う寸法を足します。各日の行は、その日に効いている寸法で判定します(前の日の行は前の寸法のまま)。許容差は VBA と同じ固定値です。"),
+    chips,
+    el("div", { class: "bhead" }, el("label", {}, "使い始める日 ", fromInput, " 日から"), el("span", { class: "grow" }), del),
     touch,
-    el("label", { class: "memorow" }, "人測定の日 ", memo(set.memo.touch)),
+    el("label", { class: "memorow" }, "メモ(測った日・気温など) ", memoInput),
+    dirty ? el("p", { class: "small warn-text", style: "margin:4px 0 0" }, "校正板の寸法を変えました。「基準値を保存」で保存されます。") : "",
     el("h3", {}, "定盤レーザー(ブロックゲージ)"),
     el("p", { class: "small muted" }, "ﾃﾞﾌﾟｽｹﾞｰｼﾞで測ったブロックゲージの値との差が許容値以内なら ○。"),
     laser,
-    el("label", { class: "memorow" }, "測った日 ", memo(set.memo.laser)),
+    el("label", { class: "memorow" }, "測った日 ", laserMemo),
     el("div", { class: "row", style: "margin-top:10px;gap:8px" }, save, saveJudge));
   box.querySelectorAll("input[data-ref]").forEach((i) => { i.dataset.orig = i.value; });
-  // 書き換えた欄だけ送る(表示を丸めた平均値を、触っていないのに丸めて保存しない)
-  const collect = () => {
+  // レーザーは書き換えた欄だけ送る(表示を丸めた値を、触っていないのに丸めて保存しない)
+  const laserChanges = () => {
     const out = {};
     box.querySelectorAll("input[data-ref]").forEach((i) => { if (i.value !== i.dataset.orig) out[i.dataset.ref] = i.value; });
     return out;
   };
-  save.addEventListener("click", () => busy(save, async () => {
-    state = await api("/api/calib/settings", { method: "POST", body: { version: state.version, values: collect() } });
-    render(); toast("基準値を保存しました", "ok");
-  }));
+  const doSave = async () => {
+    const lc = laserChanges();
+    if (dirty) state = await api("/api/calib/baselines", { method: "POST", body: { version: state.version, baselines: draft } });
+    if (Object.keys(lc).length) state = await api("/api/calib/settings", { method: "POST", body: { version: state.version, values: lc } });
+  };
+  save.addEventListener("click", () => busy(save, async () => { await doSave(); render(); toast("基準値を保存しました", "ok"); }));
   saveJudge.addEventListener("click", () => busy(saveJudge, async () => {
-    state = await api("/api/calib/settings", { method: "POST", body: { version: state.version, values: collect() } });
+    await doSave();
     state = await api("/api/calib/judge", { method: "POST", body: { version: state.version } });
     render(); toast("基準値を保存して判定しました", "ok");
   }));

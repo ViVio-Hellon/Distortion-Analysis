@@ -411,7 +411,41 @@ def calib_settings_info(s: "cal.CalibSheet") -> dict:
         "laser_tol": [{"name": k, "ref": ref} for k, ref in cal.LASER_TOL_REFS.items()],
         "memo": cal.MEMO_REFS,
         "missing": cal.missing_settings(s),
+        # 校正板の寸法の組(日ごとに入れ直したもの)と、各行に効いている組
+        "baselines": cal.baselines(s),
+        "row_sets": {str(r): i for r, i in cal.row_baselines(s).items()},
+        "next_day": min(31, max(1, s.last_row(3) - 7)),     # 次に記録が入る日(入れ直しの既定)
     }
+
+
+def calib_set_baselines(version: int, items: list[dict]) -> None:
+    """校正板の寸法の組を入れる(何日から使うか・人測定平均値・1*2真値・メモ)。"""
+    from . import vba_compat as vc
+    clean = []
+    for b in items:
+        try:
+            day = int(str(b.get("from", "")).strip())
+        except ValueError:
+            raise Refused("使い始める日を 1〜31 の数で入れてください", 400, "bad_day") from None
+        item: dict[str, Any] = {"from": day, "memo": str(b.get("memo") or "").strip(), "human": {}, "true12": {}}
+        for key in ("human", "true12"):
+            for n in cal.NAMES:
+                text = str((b.get(key) or {}).get(n) if (b.get(key) or {}).get(n) is not None else "").strip()
+                if text and not vc.is_numeric(text):
+                    raise Refused(f"数値を入れてください: {text}", 400, "not_number")
+                item[key][n] = vc.to_double(text) if text else None
+        clean.append(item)
+
+    def _do(conn: sqlite3.Connection) -> None:
+        s, cur = cal.load_sheet(conn)
+        if cur != version:
+            raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
+        try:
+            cal.set_baselines(s, clean)
+        except ValueError as e:
+            raise Refused(str(e), 400, "bad_baselines") from None
+        cal.store_sheet(conn, s, cur)
+    db.write(_do)
 
 
 def calib_set_settings(version: int, values: dict[str, Any]) -> None:
@@ -436,11 +470,27 @@ def calib_set_settings(version: int, values: dict[str, Any]) -> None:
         s, cur = cal.load_sheet(conn)
         if cur != version:
             raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
+        touch = {ref: v for ref, v in clean.items()
+                 if ref in cal.HUMAN_REFS.values() or ref in cal.TRUE12_REFS.values() or ref == cal.MEMO_REFS["touch"]}
         for ref, v in clean.items():
+            if ref in touch:
+                continue
             if v is None:
                 s.values.pop(ref, None)
             else:
                 s.values[ref] = v
+        if touch:
+            # 校正板の寸法は「いちばん新しい組」を書き換える(組と Z 列がずれないように)
+            sets = cal.baselines(s)
+            latest = sets[-1]
+            for n in cal.NAMES:
+                if cal.HUMAN_REFS[n] in touch:
+                    latest["human"][n] = touch[cal.HUMAN_REFS[n]]
+                if cal.TRUE12_REFS[n] in touch:
+                    latest["true12"][n] = touch[cal.TRUE12_REFS[n]]
+            if cal.MEMO_REFS["touch"] in touch:
+                latest["memo"] = touch[cal.MEMO_REFS["touch"]] or ""
+            cal.set_baselines(s, sets)
         cal.store_sheet(conn, s, cur)
     db.write(_do)
 

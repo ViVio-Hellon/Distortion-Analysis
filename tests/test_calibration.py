@@ -235,3 +235,86 @@ class 表示形式(unittest.TestCase):
         self.assertEqual(hv.num_text(1528.86, "0.0_);[Red]\\(0.0\\)"), ("1528.9", False))
         self.assertEqual(hv.num_text(36.1, "0.0_ "), ("36.1", False))
         self.assertEqual(hv.num_text(1, "yyyy/m/d\\ h:mm;@"), ("1", False))
+
+
+class 校正板の寸法の入れ直し(unittest.TestCase):
+    """気温で校正板の寸法が変わったとき、その日から使う寸法を入れ直す。前の日の行は前の寸法のまま判定する。"""
+
+    def sheet(self):
+        s = 判定の規則().base()
+        s.set(10, 3, 1529.3)          # 2日: 1組目(C 1528.86 → 1528.4〜1529.4)で ○
+        s.set(18, 3, 1527.2)          # 10日: 2組目(C 1527.0 → 1526.5〜1527.5)で ○
+        sets = cal.baselines(s)
+        second = {"from": 10, "human": dict(sets[0]["human"], C=1527.0), "true12": dict(sets[0]["true12"]), "memo": "10日 気温 8℃"}
+        cal.set_baselines(s, sets + [second])
+        return s
+
+    def test_行ごとにその日の寸法で判定する(self):
+        s = self.sheet()
+        cal.judge(s)
+        self.assertEqual(s.get(10, 4), "○", "前の日の行は前の寸法のまま(VBA では外れていた)")
+        self.assertEqual(s.get(18, 4), "○")
+        self.assertEqual((s.get(10, 27), s.get(10, 28)), (1526.5, 1527.5), "AA・AB 列はいちばん新しい組")
+        self.assertEqual(s.values["Z10"], 1527.0)
+        self.assertEqual(s.values["Z8"], "10日 気温 8℃")
+        self.assertEqual(cal.row_baselines(s)[17], 0)
+        self.assertEqual(cal.row_baselines(s)[18], 1)
+
+    def test_1組だけなら従来どおり(self):
+        s = 判定の規則().base()
+        s.set(10, 3, 1529.3)
+        cal.judge(s)
+        self.assertEqual(len(cal.baselines(s)), 1)
+        self.assertEqual(s.get(10, 4), "○")
+
+    def test_欠けている寸法は組ごとに知らせる(self):
+        s = self.sheet()
+        sets = cal.baselines(s)
+        sets[1]["human"]["G"] = None
+        cal.set_baselines(s, sets)
+        self.assertIn("人測定平均値 G(対角)(10日〜)", cal.missing_settings(s))
+
+    def test_1日からの組が要り_同じ日は2つ持てない(self):
+        s = self.sheet()
+        sets = cal.baselines(s)
+        with self.assertRaises(ValueError):
+            cal.set_baselines(s, sets[1:])
+        with self.assertRaises(ValueError):
+            cal.set_baselines(s, sets + [dict(sets[1])])
+
+    def test_全クリアはいちばん新しい寸法を1日から(self):
+        s = self.sheet()
+        cal.clear(s)
+        sets = cal.baselines(s)
+        self.assertEqual((len(sets), sets[0]["from"], sets[0]["human"]["C"]), (1, 1, 1527.0))
+
+    def test_印刷に入れ直した日と一覧が出る(self):
+        s = self.sheet()
+        ws = cal.print_sheet(s)
+        self.assertEqual(ws.get(18, 2), "10日②")
+        self.assertEqual(ws.fmt[(18, 3)]["bd"][1], "m")                 # その行の上に太線
+        self.assertEqual(ws.get(cal.HISTORY_TOP, 25), "校正板の寸法の入れ直し(人測定平均値)")
+        self.assertEqual(ws.get(cal.HISTORY_TOP + 3, 25), "② 10日〜")
+        self.assertEqual(ws.get(cal.HISTORY_TOP + 3, 26), 1527.0)
+        self.assertEqual(ws.get(cal.HISTORY_TOP + 3, 32), "10日 気温 8℃")
+        wb = cal.to_workbook(s)
+        self.assertEqual(wb.sheets[0].cells[(18, 2)][0], "10日②")
+
+    def test_保存の口(self):
+        from .test_web import make_client
+        c = make_client()
+        H = {"X-Tool-Token": "test-token", "Host": "127.0.0.1"}
+        st = c.get("/api/calib", headers=H).get_json()
+        sets = st["settings"]["baselines"]
+        new = sets + [{"from": "12", "human": dict(sets[-1]["human"], C="1527.0"), "true12": sets[-1]["true12"], "memo": "暑い"}]
+        r = c.post("/api/calib/baselines", json={"version": st["version"], "baselines": new}, headers=H)
+        self.assertEqual(r.status_code, 200)
+        j = r.get_json()
+        self.assertEqual([b["from"] for b in j["settings"]["baselines"]], [1, 12])
+        self.assertEqual((j["settings"]["row_sets"]["19"], j["settings"]["row_sets"]["20"]), (0, 1))
+        bad = [dict(new[1], **{"from": "abc"})]
+        self.assertEqual(c.post("/api/calib/baselines", json={"version": j["version"], "baselines": bad}, headers=H).status_code, 400)
+        bad = [dict(new[0], human=dict(new[0]["human"], C="x"))]
+        self.assertEqual(c.post("/api/calib/baselines", json={"version": j["version"], "baselines": bad}, headers=H).status_code, 400)
+        # 元に戻す(ほかのテストに影響させない)
+        c.post("/api/calib/baselines", json={"version": j["version"], "baselines": sets}, headers=H)
