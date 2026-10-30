@@ -37,17 +37,26 @@ def db_config() -> sk.DbConfig:
     )
 
 
-def _text_file(kind: str, today: dt.date) -> str:
+def _find_text(kind: str, today: dt.date) -> tuple[str, Optional[dt.date]]:
     s = settings.load()
     pattern = s["shikake_text_hiki"] if kind == "hiki" else s["shikake_text_order"]
-    return sk.text_path(s["shikake_text_dir"], pattern, today)
+    return sk.find_text_file(s["shikake_text_dir"], pattern, today)
+
+
+def _text_file(kind: str, today: dt.date) -> str:
+    return _find_text(kind, today)[0]
 
 
 def _from_text(kind: str, today: dt.date) -> sk.Loaded:
-    path = _text_file(kind, today)
+    """当日のファイル。無ければフォルダ内でいちばん新しい日付のファイルを読み、そのことを知らせる。"""
+    path, day = _find_text(kind, today)
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
-    return sk.load_hiki_text(path, today) if kind == "hiki" else sk.load_order_text(path, today)
+    loaded = sk.load_hiki_text(path, today) if kind == "hiki" else sk.load_order_text(path, today)
+    if day is not None and day != today:
+        loaded.notes.insert(0, f"{day:%Y/%m/%d}付のファイル({os.path.basename(path)})を読みました"
+                               f"(当日 {today:%Y/%m/%d} のファイルはありません)。")
+    return loaded
 
 
 def read(kind: str, today: dt.date) -> sk.Loaded:

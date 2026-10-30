@@ -484,6 +484,38 @@ def text_path(folder: str, pattern: str, today: dt.date) -> str:
     return os.path.join(folder, name)
 
 
+def find_text_file(folder: str, pattern: str, today: dt.date) -> tuple[str, Optional[dt.date]]:
+    """読むテキスト: 当日の日付のファイル。無ければフォルダ内でいちばん新しい日付のファイル(利用者の指示)。
+
+    戻り値は (パス, ファイル名の日付)。名前に {yyyymmdd} が無い設定なら日付は None。
+    どれも無ければ当日のパス(呼び出し側が「ありません」を出す)。VBA は当日分しか読まなかった。
+    """
+    path = text_path(folder, pattern, today)
+    if "{yyyymmdd}" not in pattern:
+        return path, None
+    if os.path.isfile(path):
+        return path, today
+    pre, _, post = pattern.partition("{yyyymmdd}")
+    rx = re.compile("^" + re.escape(pre) + r"(\d{8})" + re.escape(post) + "$", re.IGNORECASE)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return path, today
+    best: Optional[tuple[dt.date, str]] = None
+    for name in names:
+        m = rx.match(name)
+        if not m:
+            continue
+        try:
+            d = dt.datetime.strptime(m.group(1), "%Y%m%d").date()
+        except ValueError:
+            continue
+        full = os.path.join(folder, name)
+        if os.path.isfile(full) and (best is None or d > best[0]):
+            best = (d, full)
+    return (best[1], best[0]) if best else (path, today)
+
+
 def _file_time(path: str) -> str:
     t = dt.datetime.fromtimestamp(os.path.getmtime(path))
     return f"{t.year:04d}/{t.month:02d}/{t.day:02d} {t.hour}:{t.minute:02d}:{t.second:02d}"

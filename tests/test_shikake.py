@@ -229,6 +229,48 @@ class 表面は空(unittest.TestCase):
         self.assertNotIn("表面", sk.DEFAULT_DB_COLUMNS["引当一覧"])
 
 
+class 当日分が無ければいちばん新しい日付(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.day = dt.date(2026, 10, 30)
+
+    def touch(self, name, data=b""):
+        with open(os.path.join(self.d, name), "wb") as f:
+            f.write(data)
+
+    def test_当日があれば当日(self):
+        for n in ("sikahik20261029.txt", "sikahik20261030.txt", "sikahik20261031.txt"):
+            self.touch(n)
+        path, day = sk.find_text_file(self.d, "sikahik{yyyymmdd}.txt", self.day)
+        self.assertEqual((os.path.basename(path), day), ("sikahik20261030.txt", self.day))
+
+    def test_無ければフォルダ内でいちばん新しい日付(self):
+        for n in ("sikahik20261027.txt", "sikahik20261029.txt", "SIKAHIK20261028.TXT", "sikaodr20261031.txt",
+                  "sikahik2026103.txt", "sikahik20261399.txt", "sikahik20261029.txt.bak"):
+            self.touch(n)
+        path, day = sk.find_text_file(self.d, "sikahik{yyyymmdd}.txt", self.day)
+        self.assertEqual((os.path.basename(path), day), ("sikahik20261029.txt", dt.date(2026, 10, 29)))
+
+    def test_どれも無ければ当日のパス(self):
+        path, day = sk.find_text_file(self.d, "sikahik{yyyymmdd}.txt", self.day)
+        self.assertEqual((os.path.basename(path), day), ("sikahik20261030.txt", self.day))
+        path, day = sk.find_text_file(self.d, "sikahik.txt", self.day)       # 日付の無い名前の設定
+        self.assertEqual((os.path.basename(path), day), ("sikahik.txt", None))
+
+    def test_読んだ日付を画面に知らせる(self):
+        from unittest import mock
+        from inspection_tool import shikake_service as ss
+        self.touch("sikaodr20261029.txt", "見出し\r\n".encode("cp932"))
+        cfg = {"shikake_text_dir": self.d, "shikake_text_hiki": "sikahik{yyyymmdd}.txt",
+               "shikake_text_order": "sikaodr{yyyymmdd}.txt"}
+        with mock.patch.object(ss.settings, "load", return_value=cfg):
+            loaded = ss._from_text("order", self.day)
+            self.assertEqual(loaded.notes[0], "2026/10/29付のファイル(sikaodr20261029.txt)を読みました"
+                                              "(当日 2026/10/30 のファイルはありません)。")
+            self.touch("sikaodr20261030.txt", "見出し\r\n".encode("cp932"))
+            self.assertEqual(ss._from_text("order", self.day).notes, [], "当日分なら知らせない")
+
+
 class 日付の変換(unittest.TestCase):
     def test_月日年として読めるものだけ日付(self):
         self.assertEqual(sk.us_cell_value("10/11/22", TODAY), dt.datetime(2022, 10, 11))
