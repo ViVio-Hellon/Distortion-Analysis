@@ -12,16 +12,21 @@ document.getElementById("target").textContent = ready
 
 const anomaly = () => document.querySelector("input[name=anomaly]:checked").value;
 
+// kind: main(対象板データ抽出)/ hizumi・itaatsu(強制読込)/ auto(画面を開いたとき。データがあれば展開)
 async function run(kind, btn) {
   await busy(btn, async () => {
-    const path = { main: "/api/analysis/main", hizumi: "/api/analysis/hizumi", itaatsu: "/api/analysis/itaatsu" }[kind];
+    const path = { main: "/api/analysis/main", hizumi: "/api/analysis/hizumi", itaatsu: "/api/analysis/itaatsu",
+      auto: "/api/analysis/auto" }[kind];
     last = await api(path, { method: "POST", body: ctxParams(ctx, { anomaly: anomaly() === "1" }) });
+    last.via = kind;
     marks = null;
     render();
-    document.getElementById("btnPrint").disabled = false;
-    document.getElementById("btnExcel").disabled = false;
-    document.getElementById("loadedNote").textContent = last.kind === "itaatsu"
-      ? "校正値Save に使う寸法データ(DATA)は空になりました(VBA の板厚データ強制読込と同じ)。"
+    const has = !!(last.hizumi || last.itaatsu);
+    document.getElementById("btnPrint").disabled = !has;
+    document.getElementById("btnExcel").disabled = !has;
+    document.getElementById("loadedNote").textContent = !has ? "この板には歪・板厚のデータ(JYOUBAN.csv・ITAATSU.csv)がありません。"
+      : last.view_only ? `${last.hizumi ? "歪" : "板厚"}のデータだけあるので表示だけしています。校正値Save に使う寸法データ(DATA)にするには「強制読込」を押してください。`
+      : last.kind === "itaatsu" ? "校正値Save に使う寸法データ(DATA)は空になりました(VBA の板厚データ強制読込と同じ)。"
       : "この板の寸法データを、校正値Save に使う寸法データ(DATA)として記録しました。";
     refreshSteps(ctx);
   });
@@ -61,7 +66,8 @@ function hizumiPanel(h) {
     el("div", { class: "row", style: "align-items:center;margin-bottom:6px;gap:8px" },
       el("h2", { style: "margin:0" }, "定盤歪(μm)"),
       el("span", { class: "small muted" }, "左上 X=−759 / Y=+1521.2、最小=青・中央値=白・最大=赤"),
-      el("span", { class: "small muted" }, h.remove_anomaly ? `異常値除去: 置き換え ${h.anomaly_count} 点(赤枠)` : "異常値除去: 未処理")),
+      h.anomaly_found ? el("span", { class: "small warn-text" }, h.remove_anomaly
+        ? `異常値 ${h.anomaly_found} 点 → 除去して置き換え ${h.anomaly_count} 点(赤枠)` : `異常値 ${h.anomaly_found} 点(未処理)`) : null),
     el("div", { class: "row", style: "align-items:center;margin-bottom:6px;gap:6px" },
       el("span", { class: "small muted" }, "歪算出位置表示(対象座標に緑枠)"), posBtns),
     el("div", { class: "scroll" }, el("table", { class: "hz compact" }, head, ...rows)));
@@ -117,24 +123,70 @@ async function renderMatch(box, values) {
   } catch (e) { box.replaceChildren(el("p", { class: "red" }, e.message)); }
 }
 
+// 3D は見えているときに読み込む(隠れたまま読み込むと描画の大きさが 0 になる)
+let viewerFrame = null;
 function viewerPanel() {
   const src = `/viewer/embed?${new URLSearchParams(ctxParams(ctx, { t: window.APP.token, label: ctx.label || "" }))}`;
+  if (!viewerFrame) viewerFrame = el("iframe", { class: "viewerframe", title: "板歪可視化" });
+  viewerFrame.dataset.src = src;
+  if (tab === "hizumi" && viewerFrame.getAttribute("src") !== src) viewerFrame.setAttribute("src", src);
   return el("div", { class: "panel viewerpane" },
     el("div", { class: "row", style: "align-items:center;margin-bottom:6px" }, el("h2", { style: "margin:0" }, "板歪可視化(3D・ヒートマップ・分析)"),
       el("span", { class: "small muted" }, "選んだ板の JYOUBAN.csv")),
-    el("iframe", { class: "viewerframe", src, title: "板歪可視化" }));
+    viewerFrame);
 }
+
+const none = (text) => el("div", { class: "panel" }, el("p", { class: "muted", style: "margin:0" }, text));
 
 function render() {
-  const box = document.getElementById("result");
-  const parts = [];
-  if (last?.hizumi || last?.itaatsu) parts.push(tilesPanel(last.hizumi, last.itaatsu));
-  if (last?.hizumi) parts.push(el("div", { class: "hzrow" }, hizumiPanel(last.hizumi), viewerPanel()));
-  if (last?.itaatsu) parts.push(itaatsuPanel(last.itaatsu));
-  box.replaceChildren(el("div", { class: "col" }, ...parts));
+  const h = last?.hizumi, it = last?.itaatsu;
+  document.getElementById("summary").replaceChildren(h || it ? tilesPanel(h, it) : "");
+  document.getElementById("tabHizumi").replaceChildren(h
+    ? el("div", { class: "hzrow" }, hizumiPanel(h), viewerPanel())
+    : none("この板には歪のデータ(JYOUBAN.csv)がありません。"));
+  document.getElementById("tabItaatsu").replaceChildren(it ? itaatsuPanel(it) : none("この板には板厚のデータ(ITAATSU.csv)がありません。"));
+  // 「異常値除去 / 未処理」は異常値があるときだけ出す
+  document.getElementById("anomalySeg").hidden = !(h && h.anomaly_found > 0);
+  tabBadges();
 }
 
+// ---- 歪・板厚・表面写真のタブ ----
+const TAB_KEY = "aim.anaTab";
+let tab = "hizumi";
+try { const t = localStorage.getItem(TAB_KEY); if (["hizumi", "itaatsu", "img"].includes(t)) tab = t; } catch (e) { /* 既定 */ }
+
+function tabBadges() {
+  const badge = (id, label, note, warn) => {
+    const b = document.getElementById(id);
+    b.replaceChildren(label, note ? el("small", { class: warn ? "" : "muted" }, note) : "");
+  };
+  const h = last?.hizumi, it = last?.itaatsu;
+  badge("tabBtnHizumi", "歪", !last ? "" : h ? (h.anomaly_found ? `異常値 ${h.anomaly_found}` : "") : "なし", !!h?.anomaly_found);
+  badge("tabBtnItaatsu", "板厚", !last ? "" : it ? "" : "なし", false);
+  badge("tabBtnImg", "表面写真", imgs ? (imgs.total ? `${imgs.total} 枚` : "なし") : "", false);
+}
+
+function setTab(t) {
+  tab = t;
+  try { localStorage.setItem(TAB_KEY, t); } catch (e) { /* 保存できなくても動く */ }
+  document.querySelectorAll("#anaTabs [data-tab]").forEach((b) => {
+    const on = b.dataset.tab === t;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== t; });
+  if (t === "hizumi" && viewerFrame?.dataset.src && viewerFrame.getAttribute("src") !== viewerFrame.dataset.src) {
+    viewerFrame.setAttribute("src", viewerFrame.dataset.src);
+  }
+  if (t === "img") layoutImgs();
+}
+document.querySelectorAll("#anaTabs [data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
 document.getElementById("btnMain").addEventListener("click", (e) => run("main", e.currentTarget));
+// 異常値除去 / 未処理 を切り替えたら、同じ読み方で読み直す
+document.querySelectorAll("input[name=anomaly]").forEach((r) => r.addEventListener("change", () => {
+  if (last) run(last.via === "auto" ? "auto" : last.kind, document.getElementById("btnMain"));
+}));
 const closeMenu = (e) => { e.currentTarget.closest("details").open = false; };
 document.getElementById("btnHizumi").addEventListener("click", (e) => { closeMenu(e); run("hizumi", e.currentTarget); });
 document.getElementById("btnItaatsu").addEventListener("click", (e) => { closeMenu(e); run("itaatsu", e.currentTarget); });
@@ -195,11 +247,11 @@ function renderImgs() {
 }
 
 function layoutImgs() {
-  if (!imgs) return;
+  if (!imgs || document.getElementById("imgPanel").hidden) return;   // 隠れている間は大きさが測れない
   const { W, H } = view;
   const ov = document.getElementById("ov");
   const maxW = ov.parentElement.clientWidth - 22;
-  const maxH = Math.max(240, window.innerHeight - 330);
+  const maxH = Math.max(240, window.innerHeight - Math.max(0, ov.getBoundingClientRect().top) - 90);
   const ovW = Math.min(maxW, maxH * (10 * W) / (3 * H));
   view.ovScale = ovW / (10 * W);
   ov.style.width = `${ovW}px`;
@@ -327,7 +379,11 @@ async function loadImgs() {
     imgs = null;
     document.getElementById("imgInfo").textContent = e.message;
   }
+  tabBadges();
 }
 
 document.getElementById("imgReload").addEventListener("click", loadImgs);
+setTab(tab);
 loadImgs();
+// 押さなくても、データがあれば歪・板厚を展開しておく(利用者の指示)
+if (ready) run("auto", document.getElementById("btnMain"));

@@ -95,6 +95,17 @@ class 旧ブックと同じ(unittest.TestCase):
         self.assertEqual(self.slip.page["print_area"], [1, 1, 21, 17])
         self.assertEqual(self.slip.page["margins_in"][2], 0.45)
 
+    def test_積合せ票の印刷はA4いっぱい(self):
+        """空の行(11〜21行目)は紙面に入れず、縁 6mm まで拡大する(利用者の指示)。"""
+        import re
+        from inspection_tool import hyoudai_view as hv
+        out, setup = hv.pages(self.slip)
+        self.assertEqual(setup["margins_mm"], [6.0] * 4)
+        k = float(re.search(r"scale\(([\d.]+)\)", out[0]).group(1))
+        w = float(re.search(r"width:([\d.]+)pt", out[0]).group(1))
+        self.assertAlmostEqual(w * k / hv.PT_PER_MM, 297 - 12, delta=0.5)   # 横は用紙いっぱい
+        self.assertGreater(k, 0.95)                                        # 前は 0.81 倍
+
 
 class 表題の分かれ道(unittest.TestCase):
     def kg(self, **cells):

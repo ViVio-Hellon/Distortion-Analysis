@@ -65,6 +65,9 @@ class 歪解析(unittest.TestCase):
         # 未処理なら置き換えない
         raw = hizumi.analyze(j2, False)
         self.assertEqual(raw.grid[40][20], 200000.0)
+        # 異常値の点数は、除去しなくても数える(画面は異常値があるときだけ「異常値除去/未処理」を出す)
+        self.assertEqual((r.anomaly_found, raw.anomaly_found, raw.anomaly_count), (3, 3, 0))
+        self.assertEqual(hizumi.analyze(load(P001), False).anomaly_found, 0)
 
     def test_歪算出位置はB47の説明と同じ座標(self):
         text = hizumi.EXPLANATION

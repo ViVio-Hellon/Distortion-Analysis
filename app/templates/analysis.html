@@ -2,7 +2,7 @@
 {% block content %}
 <div class="panel toolbar" style="margin-bottom:10px">
   <strong id="target" class="muted">ロット・板が選ばれていません(工程①で選択)</strong>
-  <div class="seg" role="radiogroup" aria-label="歪データ処理">
+  <div class="seg" role="radiogroup" aria-label="歪データ処理" id="anomalySeg" hidden>
     <label><input type="radio" name="anomaly" value="1" checked><span>異常値除去</span></label>
     <label><input type="radio" name="anomaly" value="0"><span>未処理</span></label>
   </div>
@@ -19,10 +19,16 @@
   <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
 </div>
 <p class="small muted" style="margin:0 0 8px" id="loadedNote"></p>
-<div id="result"></div>
-<section class="panel" id="imgPanel" style="margin-top:10px">
+<div id="summary"></div>
+<div class="subtabs anatabs" role="tablist" aria-label="表示する内容" id="anaTabs">
+  <button type="button" class="subtab" role="tab" data-tab="hizumi" id="tabBtnHizumi">歪</button>
+  <button type="button" class="subtab" role="tab" data-tab="itaatsu" id="tabBtnItaatsu">板厚</button>
+  <button type="button" class="subtab" role="tab" data-tab="img" id="tabBtnImg">表面写真</button>
+</div>
+<div role="tabpanel" id="tabHizumi" data-pane="hizumi"></div>
+<div role="tabpanel" id="tabItaatsu" data-pane="itaatsu" hidden></div>
+<section class="panel" id="imgPanel" role="tabpanel" data-pane="img" hidden>
   <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
-    <h2 style="margin:0">画像検査</h2>
     <span class="small muted" id="imgInfo"></span>
     <span class="grow"></span>
     <div class="seg" role="radiogroup" aria-label="面" id="imgSide"></div>

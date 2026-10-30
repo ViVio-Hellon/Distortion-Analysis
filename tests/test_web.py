@@ -111,6 +111,29 @@ class ロットと解析(WebBase):
         self.assertEqual(info["cells"]["A1"], "HABA")
         self.assertEqual(info["cells"]["B9"], 1529.1)
 
+    def test_開いたときの自動展開は両方あれば対象板データ抽出と同じ(self):
+        self.post("/api/analysis/itaatsu", LOT)                  # DATA を空にしておく
+        r = self.post("/api/analysis/auto", dict(LOT, anomaly=True)).get_json()
+        self.assertEqual((r["kind"], r.get("view_only")), ("main", None))
+        self.assertEqual(r["hizumi"]["anomaly_found"], 0)
+        info = self.get("/api/calib").get_json()["loaded"]["data"]
+        self.assertEqual(info["cells"]["A1"], "HABA")
+
+    def test_開いたときの自動展開は片方だけなら表示だけ(self):
+        from unittest import mock
+        from inspection_tool import nas_data, workspace
+        real = nas_data.plate_state
+
+        def only_jyouban(*a, **k):
+            st = real(*a, **k)
+            st.has_itaatsu = False
+            return st
+        self.post("/api/analysis/itaatsu", LOT)                  # DATA は空
+        with mock.patch.object(workspace.nas_data, "plate_state", only_jyouban):
+            r = self.post("/api/analysis/auto", dict(LOT, anomaly=True)).get_json()
+        self.assertEqual((r["kind"], r["view_only"], r["itaatsu"]), ("hizumi", True, None))
+        self.assertEqual(self.get("/api/calib").get_json()["loaded"]["data"]["cells"], {}, "DATA は書き換えない")
+
     def test_板厚強制読込でDATAは空になる(self):
         self.post("/api/analysis/itaatsu", LOT)
         info = self.get("/api/calib").get_json()["loaded"]["data"]

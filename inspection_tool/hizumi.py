@@ -73,6 +73,7 @@ class HizumiResult:
     oblique: list[tuple[str, Any]]          # 歪算出(C12:C20)
     remove_anomaly: bool
     anomaly_count: int = 0
+    anomaly_found: int = 0       # 異常値(上限以上・下限以下)の点数。除去するかどうかに関係なく数える
     raw_points: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -104,6 +105,7 @@ class HizumiResult:
             "positions": {k: POSITIONS[k] for k in POSITION_ORDER},
             "remove_anomaly": self.remove_anomaly,
             "anomaly_count": self.anomaly_count,
+            "anomaly_found": self.anomaly_found,
             "notes": self.notes,
         }
 
@@ -131,11 +133,14 @@ def analyze(j: Jyouban, remove_anomaly: bool = True) -> HizumiResult:
 
     # BaseDATA(1..861) Single。BaseDATA(0) と (862) は VBA では一度も代入されず 0
     base = [0.0] * (end_data + 2)
+    found = 0
     for a in range(1, end_data + 1):
         v = j.cell(st + a - 1, 4)
         val = vc.f32(vc.to_double(v)) if v not in (None, "") else 0.0
-        if remove_anomaly and (val >= ANOMALY_HIGH or val <= ANOMALY_LOW):
-            val = 0.0
+        if val >= ANOMALY_HIGH or val <= ANOMALY_LOW:
+            found += 1
+            if remove_anomaly:
+                val = 0.0
         base[a] = val
 
     grid = [[0.0] * NX for _ in range(NY)]
@@ -177,6 +182,6 @@ def analyze(j: Jyouban, remove_anomaly: bool = True) -> HizumiResult:
         haba_rows=haba_rows, take_cols=take_cols,
         haba_max=haba_max, take_max=take_max,
         oblique=oblique, remove_anomaly=remove_anomaly,
-        anomaly_count=count, raw_points=end_data,
+        anomaly_count=count, anomaly_found=found, raw_points=end_data,
     )
     return res

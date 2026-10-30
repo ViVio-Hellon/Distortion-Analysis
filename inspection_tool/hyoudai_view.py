@@ -136,13 +136,32 @@ def _area(ws: Sheet) -> tuple[int, int, int, int]:
     return 1, 1, r2, c2
 
 
+def _used(ws: Sheet, r1: int, c1: int, r2: int, c2: int) -> tuple[int, int, int, int]:
+    """印刷範囲のうち、中身(文字・罫線・塗り)のある範囲。空の行・列は紙面に入れない。"""
+    used = [(r, c) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)
+            if ws.values.get((r, c)) not in (None, "")
+            or any((ws.fmt.get((r, c)) or {}).get(k) for k in ("bd", "bg"))]
+    for m in ws.merges:                                  # 結合セルは全体を含める
+        mr1, mc1, mr2, mc2 = m
+        if any(mr1 <= r <= mr2 and mc1 <= c <= mc2 for r, c in used):
+            used += [(mr2, mc2)]
+    if not used:
+        return r1, c1, r2, c2
+    return (min(r for r, _c in used), min(c for _r, c in used),
+            max(r for r, _c in used), max(c for _r, c in used))
+
+
 def pages(ws: Sheet) -> tuple[list[str], dict[str, Any]]:
     """紙面(ページごとの HTML)と用紙の設定。"""
     page = ws.page
     r1, c1, r2, c2 = _area(ws)
     landscape = bool(page.get("landscape"))
     paper_w, paper_h = (297.0, 210.0) if landscape else (210.0, 297.0)
-    m = [max(float(x) * 25.4, SAFE_MARGIN_MM) for x in (page.get("margins_in") or [0.0] * 6)[:4]]
+    fill = bool(page.get("fill"))                       # 用紙いっぱいに拡大(積合せ票)
+    if fill:
+        r1, c1, r2, c2 = _used(ws, r1, c1, r2, c2)
+    m = ([SAFE_MARGIN_MM] * 4 if fill else
+         [max(float(x) * 25.4, SAFE_MARGIN_MM) for x in (page.get("margins_in") or [0.0] * 6)[:4]])
     avail_w = (paper_w - m[0] - m[1]) * PT_PER_MM
     avail_h = (paper_h - m[2] - m[3]) * PT_PER_MM
     x0 = sum(col_pt(ws, c) for c in range(1, c1))
@@ -152,7 +171,10 @@ def pages(ws: Sheet) -> tuple[list[str], dict[str, Any]]:
     if not page.get("print_area"):                      # 印刷範囲なし: 図形も入る大きさ
         for s in ws.shapes:
             width = max(width, s["left"] + s["width"] - x0)
-    if page.get("fit"):
+    if fill:
+        k = min(avail_w / width, avail_h / sum(heights)) if width and sum(heights) else 1.0
+        groups = [(r1, r2)]
+    elif page.get("fit"):
         k = min(1.0, avail_w / width, avail_h / sum(heights)) if width and sum(heights) else 1.0
         groups = [(r1, r2)]
     else:
@@ -172,8 +194,8 @@ def pages(ws: Sheet) -> tuple[list[str], dict[str, Any]]:
         body = _cells_html(ws, g1, g2, c1, c2)
         shapes = "".join(_shape_html(s, x0, gy) for s in ws.shapes
                          if s["top"] < gy + gh and s["top"] + s["height"] > gy)
-        ox = (avail_w - width * k) / 2 if page.get("center_h") else 0.0
-        oy = (avail_h - gh * k) / 2 if page.get("center_v") else 0.0
+        ox = (avail_w - width * k) / 2 if page.get("center_h") or fill else 0.0
+        oy = (avail_h - gh * k) / 2 if page.get("center_v") or fill else 0.0
         out.append(f'<div class="xp" style="left:{max(ox, 0):.2f}pt;top:{max(oy, 0):.2f}pt;width:{width}pt;'
                    f'height:{gh}pt;transform:scale({k:.4f})">{body}{shapes}</div>')
     return out, {"landscape": landscape, "margins_mm": m, "paper": (paper_w, paper_h)}

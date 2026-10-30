@@ -411,7 +411,10 @@ def stack_slip(kg: Sheet, cho: Sheet) -> Sheet:
                 _slip_row(ws, kg, k, check_ex=True)
     page = dict(ws.page)
     page.update({"print_area": [1, 1, 21, 17], "margins_in": [0.0, 0.0, 0.45, 0.0, 0.0, 0.0], "landscape": True,
-                 "fit": True})
+                 "fit": True,
+                 # 印刷ページでは A4 いっぱい(縁は印刷できない 6mm だけ)まで拡大する(利用者の指示)。
+                 # Excel の「1ページに合わせる」は縮めるだけなので、VBA では余白が大きく残っていた
+                 "fill": True})
     ws.page = page
     return ws
 

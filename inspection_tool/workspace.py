@@ -209,6 +209,26 @@ def main_extract(folder: str, lot: str, plate: str, test_mode: bool, remove_anom
     return {"kind": "main", "label": f"LOT情報 {e.label} {plate}", "hizumi": h.to_dict(), "itaatsu": it.to_dict()}
 
 
+def auto_view(folder: str, lot: str, plate: str, test_mode: bool, remove_anomaly: bool) -> dict:
+    """画面を開いたときの自動展開(利用者の指示: 押さなくてもデータがあれば出す)。
+
+    JYOUBAN と ITAATSU の両方があれば「対象板データ抽出」と同じ(校正値Save 用の DATA も記録する)。
+    片方だけなら表示だけにして DATA は変えない(強制読込は DATA を書き換えるので、押したときだけ)。
+    """
+    e = resolve(folder, lot, test_mode)
+    st = nas_data.plate_state(data_dir(), e, plate)
+    if st.has_jyouban and st.has_itaatsu:
+        return main_extract(folder, lot, plate, test_mode, remove_anomaly)
+    label = f"LOT情報 {e.label} {plate}"
+    if st.has_jyouban:
+        h = hizumi.analyze(_read_jyouban(e, plate), remove_anomaly)
+        return {"kind": "hizumi", "view_only": True, "label": label, "hizumi": h.to_dict(), "itaatsu": None}
+    if st.has_itaatsu:
+        it = itaatsu.analyze(plate_path(e, plate, "ITAATSU.csv"))
+        return {"kind": "itaatsu", "view_only": True, "label": label, "hizumi": None, "itaatsu": it.to_dict()}
+    return {"kind": None, "label": label, "hizumi": None, "itaatsu": None}
+
+
 def hizumi_only(folder: str, lot: str, plate: str, test_mode: bool, remove_anomaly: bool) -> dict:
     """「寸法歪データ強制読込」: JYOUBAN だけ(ITAATSU シートは消える)。"""
     e = resolve(folder, lot, test_mode)

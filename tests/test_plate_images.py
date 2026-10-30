@@ -120,7 +120,7 @@ class 画面とAPI(WebBase):
     def test_画像の無い板でもエラーにしない(self):
         j = self.get("/api/plate/images", **dict(LOT, plate="P002")).get_json()
         self.assertEqual(j["total"], 0)
-        self.assertIn("画像検査", self._text("/analysis"))
+        self.assertIn("表面写真", self._text("/analysis"))
 
 
 if __name__ == "__main__":

@@ -93,6 +93,13 @@ def analysis_main():
     return jsonify(workspace.main_extract(folder, lot_, plate_, test, flag("anomaly", True)))
 
 
+@bp.post("/api/analysis/auto")
+@refusals
+def analysis_auto():
+    folder, lot_, plate_, test = lot_args()
+    return jsonify(workspace.auto_view(folder, lot_, plate_, test, flag("anomaly", True)))
+
+
 @bp.post("/api/analysis/hizumi")
 @refusals
 def analysis_hizumi():
