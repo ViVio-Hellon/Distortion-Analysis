@@ -13,8 +13,8 @@
     検査機の画素は正方形ではない({面}_Image.dat の ResolutionX=0.30・ResolutionY=0.26 mm/画素 など)。
     画素のまま並べると板が横に縮んで見えるので、各画像を mm に直して描く。
     置き場所は {面}_HYOUMEN2.csv(1行目は全体の大きさ、2行目から「X,Y,ファイル名」。X・Y は画像の
-    左上の板上の位置 mm で、Y は上向き)。行どうしは少し重なって撮られている(OverlapMB)ので、
-    位置どおりに置けば実物と同じつながりになる。どちらかのファイルが無ければ、画素の格子で並べる。
+    板上の位置 mm で、Y は上向き)。縦は Y どおり(行どうしは少し重なって撮られている)、横は列の間隔だけを
+    使い、行ごとのずらしはしない(_rects)。どちらかのファイルが無ければ、画素の格子で並べる。
 """
 from __future__ import annotations
 
@@ -149,27 +149,35 @@ def read_positions(plate_dir: str, side: str) -> dict[str, tuple[float, float]]:
 
 def _rects(side: str, cells: dict[tuple[str, int], Found], size: tuple[int, int],
            res: Optional[tuple[float, float]], pos: dict[str, tuple[float, float]]) -> tuple[dict, str]:
-    """枠ごとの [左, 上, 幅, 高さ](実寸なら mm、無ければ画素)と単位。"""
+    """枠ごとの [左, 上, 幅, 高さ](実寸なら mm、無ければ画素)と単位。
+
+    横: 列は同じ間隔で、どの行も同じ位置に置く。HYOUMEN2.csv の X は行ごとにずれていることがあるが、
+        画像の中の板の端はずらさないほうが揃う(利用者の画面で、X どおりに置くと裏面が行ごとに
+        ずれた)。列の間隔だけを X から取り、画像の幅とほぼ同じ(2% 以内)なら隙間が出ないよう幅にそろえる。
+    縦: 行の位置は HYOUMEN2.csv の Y(上向き)。行どうしは少し重なって撮られている(OverlapMB)。
+    """
     w, h = size
     unit = "mm" if res else "px"
     if res:
         w, h = w * res[0], h * res[1]
     rows = ROWS[side]
-    keys = [(r, c) for r in rows for c in COLS]
-    stem = {k: f"{side}_{k[0]}_{k[1]:02d}" for k in keys}
-    if res and all(stem[k] in pos for k in keys if k in cells) and cells:
-        known = [pos[stem[k]] for k in keys if stem[k] in pos]
-        x0 = min(x for x, _y in known)
-        y0 = max(y for _x, y in known)
-        out = {}
-        for k in keys:
-            if stem[k] in pos:
-                x, y = pos[stem[k]]
-                out[k] = [round(x - x0, 2), round(y0 - y, 2), round(w, 2), round(h, 2)]
-            else:                                           # 位置の無い枠(画像も無い)は格子で
-                out[k] = [round((k[1] - 1) * w, 2), round(rows.index(k[0]) * h, 2), round(w, 2), round(h, 2)]
-        return out, unit
-    return {k: [round((k[1] - 1) * w, 2), round(rows.index(k[0]) * h, 2), round(w, 2), round(h, 2)] for k in keys}, unit
+    stem = {(r, c): f"{side}_{r}_{c:02d}" for r in rows for c in COLS}
+    pitch_x, tops = w, {r: i * h for i, r in enumerate(rows)}
+    if res and pos:
+        diffs = sorted(pos[stem[(r, c + 1)]][0] - pos[stem[(r, c)]][0]
+                       for r in rows for c in COLS[:-1] if stem[(r, c)] in pos and stem[(r, c + 1)] in pos)
+        if diffs:
+            mid = diffs[len(diffs) // 2]
+            if mid > 0:
+                pitch_x = w if abs(mid - w) <= w * 0.02 else mid
+        ys = {r: [pos[stem[(r, c)]][1] for c in COLS if stem[(r, c)] in pos] for r in rows}
+        if all(ys.values()):
+            row_y = {r: sum(v) / len(v) for r, v in ys.items()}
+            y0 = max(row_y.values())
+            tops = {r: y0 - row_y[r] for r in rows}
+    out = {(r, c): [round((c - 1) * pitch_x, 2), round(tops[r], 2), round(w, 2), round(h, 2)]
+           for r in rows for c in COLS}
+    return out, unit
 
 
 def layout(plate_dir: str) -> dict:

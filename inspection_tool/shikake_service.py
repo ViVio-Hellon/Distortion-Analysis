@@ -17,7 +17,8 @@ from .sheet_model import VbaRuntimeError
 
 KINDS = {"hiki": "hiki_list", "order": "order_list"}
 NAMES = {"hiki": "引当一覧", "order": "オーダー一覧"}
-SOURCE_NAMES = {"text": "オフライン(テキスト)", "db": "オンライン(仕掛台帳)"}
+SOURCE_NAMES = {"text": "オフライン(テキスト)", "db": "オンライン(仕掛台帳)",
+                "local_db": "オフライン(テキストのフォルダの仕掛台帳 sqlite3)"}
 
 
 class ShikakeError(Exception):
@@ -59,8 +60,28 @@ def _from_text(kind: str, today: dt.date) -> sk.Loaded:
     return loaded
 
 
+def local_db_config() -> sk.DbConfig:
+    """オフライン: テキストと同じフォルダに置いた仕掛台帳(sqlite3)。ファイル名・列の決まりはオンラインと同じ。"""
+    cfg = db_config()
+    cfg.dirs = [settings.load()["shikake_text_dir"]]
+    return cfg
+
+
+def _from_local_db(kind: str, today: dt.date) -> Optional[sk.Loaded]:
+    """テキストのフォルダに仕掛台帳(sqlite3)があれば、オンラインと同じ読み方で読む(利用者の指示: テキストより優先)。"""
+    cfg = local_db_config()
+    if not sk.find_db(cfg, "引当" if kind == "hiki" else "受注"):
+        return None
+    loaded = sk.load_db(cfg, kind, today)
+    loaded.source = "local_db"
+    return loaded
+
+
 def read(kind: str, today: dt.date) -> sk.Loaded:
-    """設定の読み方で読む。自動はオンライン → だめならオフライン。"""
+    """設定の読み方で読む。自動はオンライン → だめならオフライン。
+
+    オフラインは、テキストのフォルダに仕掛台帳(sqlite3)があればそれを優先し、無ければテキスト。
+    """
     mode = settings.get("shikake_source")
     errors: list[str] = []
     if mode in ("auto", "online"):
@@ -70,6 +91,15 @@ def read(kind: str, today: dt.date) -> sk.Loaded:
             errors.append(f"オンライン(仕掛台帳)を読めません: {e}")
             if mode == "online":
                 raise ShikakeError(errors[-1])
+    try:
+        local = _from_local_db(kind, today)
+    except (OSError, sqlite3.Error) as e:
+        local = None
+        errors.append(f"テキストのフォルダの仕掛台帳(sqlite3)を読めません: {e}")
+    if local is not None:
+        if errors:
+            local.notes.insert(0, errors[0] + " → テキストのフォルダの仕掛台帳(sqlite3)を読みました")
+        return local
     try:
         loaded = _from_text(kind, today)
     except FileNotFoundError as e:

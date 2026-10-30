@@ -80,6 +80,9 @@ class 並べ方(unittest.TestCase):
         self.put("B_Image.dat", "[Work]\r\nLotNo=H573N50\r\n[Image]\r\nResolutionX=0.30\r\nResolutionY=0.26\r\n".encode("cp932"))
         lines = ["5549,3089"] + [f"{-1675.7 + 323.3 * (c - 1):.1f},{y},B_{r}_{c:02d}.png"
                                  for r, y in (("A", 803.1), ("B", 274.8), ("C", -251.4)) for c in range(1, 11)]
+        # 行ごとに X がずれていても(利用者の板では約 110mm)、列は揃えて置く
+        lines = [ln if not ln.endswith(".png") or "_A_" not in ln else
+                 f"{float(ln.split(',')[0]) - 110:.1f},{ln.split(',', 1)[1]}" for ln in lines]
         self.put("B_HYOUMEN2.csv", "\r\n".join(lines).encode())
         b = pi.layout(self.d)["sides"][1]
         self.assertEqual((b["unit"], b["res"]), ("mm", [0.3, 0.26]))
@@ -87,6 +90,7 @@ class 並べ方(unittest.TestCase):
         c10 = next(c for c in b["cells"] if (c["row"], c["col"]) == ("C", 10))
         self.assertEqual(a1["rect"], [0.0, 0.0, 322.2, 545.48])               # 1074×0.30, 2098×0.26
         self.assertAlmostEqual(c10["rect"][1], 803.1 + 251.4, places=1)         # Y は上向き
+        self.assertAlmostEqual(c10["rect"][0], 9 * 322.2, places=1)             # 列は幅どおり(隙間なし)
         self.assertAlmostEqual(b["width"] / b["height"], 2.0, delta=0.05)       # 板(3053×1528)と同じ縦横比
 
     def test_解像度が無ければ画素の格子(self):

@@ -271,6 +271,53 @@ class 当日分が無ければいちばん新しい日付(unittest.TestCase):
             self.assertEqual(ss._from_text("order", self.day).notes, [], "当日分なら知らせない")
 
 
+class オフラインでもsqlite3を優先(unittest.TestCase):
+    """テキストと同じフォルダに仕掛台帳(sqlite3)があれば、オンラインと同じ読み方で先に読む。"""
+
+    def _read(self, mode, local_found, online_ok=False):
+        from unittest import mock
+        from inspection_tool import shikake_service as ss
+        d = tempfile.mkdtemp()
+        cfg = {"shikake_source": mode, "shikake_text_dir": d, "shikake_text_hiki": "sikahik{yyyymmdd}.txt",
+               "shikake_text_order": "sikaodr{yyyymmdd}.txt", "shikake_db_dir": r"\\srv\台帳", "shikake_db_dir2": "",
+               "shikake_db_hiki": "SIKAHIKI.sqlite3", "shikake_db_order": "SIKAODR.sqlite3",
+               "shikake_db_lot": "SIKALOT.sqlite3", "shikake_db_table": "仕掛", "shikake_db_columns": None}
+        with open(os.path.join(d, "sikaodr20261030.txt"), "wb") as f:
+            f.write("見出し\r\n".encode("cp932"))
+        seen = []
+
+        def load_db(c, kind, today=None):
+            seen.append(c.dirs)
+            if c.dirs == [d]:
+                return sk.Loaded(kind, "db", os.path.join(d, "SIKAODR.sqlite3"), "", [], [[1]])
+            if online_ok:
+                return sk.Loaded(kind, "db", "online", "", [], [[2]])
+            raise OSError("届きません")
+        with mock.patch.object(ss.settings, "load", return_value=cfg), \
+             mock.patch.object(ss.settings, "get", side_effect=lambda k: cfg[k]), \
+             mock.patch.object(ss.sk, "load_db", side_effect=load_db), \
+             mock.patch.object(ss.sk, "find_db", side_effect=lambda c, k: local_found and c.dirs == [d]):
+            return ss.read("order", dt.date(2026, 10, 30)), seen, d
+
+    def test_オフラインでsqlite3があればそちら(self):
+        loaded, seen, d = self._read("offline", True)
+        self.assertEqual((loaded.source, loaded.rows), ("local_db", [[1]]))
+        self.assertEqual(seen, [[d]])
+
+    def test_sqlite3が無ければテキスト(self):
+        loaded, _seen, _d = self._read("offline", False)
+        self.assertEqual(loaded.source, "text")
+
+    def test_自動でオンラインに届かなければ_テキストのフォルダのsqlite3(self):
+        loaded, _seen, _d = self._read("auto", True)
+        self.assertEqual(loaded.source, "local_db")
+        self.assertIn("オンライン(仕掛台帳)を読めません", loaded.notes[0])
+
+    def test_オンラインに届けばオンライン(self):
+        loaded, _seen, _d = self._read("auto", True, online_ok=True)
+        self.assertEqual(loaded.rows, [[2]])
+
+
 class 日付の変換(unittest.TestCase):
     def test_月日年として読めるものだけ日付(self):
         self.assertEqual(sk.us_cell_value("10/11/22", TODAY), dt.datetime(2022, 10, 11))

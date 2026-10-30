@@ -230,7 +230,8 @@ button.subtab{cursor:pointer;font:inherit;font-size:14px}
 .statline .sep{width:1px;align-self:stretch;background:var(--line)}
 .hzsplit{display:flex;align-items:stretch}
 .hzsplit>.panel{min-width:0;margin:0}
-.hzsplit>.panel:first-child{flex:0 0 50%;overflow:hidden}
+.hzsplit>.hzleft{flex:0 0 50%;min-width:0;display:flex}
+.hzleft>.panel{flex:1 1 auto;min-width:0;overflow:hidden;margin:0}
 .hzsplit .viewerpane{flex:1 1 0;display:flex;flex-direction:column}
 .hzsplit .viewerpane .viewerframe{flex:1 1 auto;min-height:520px;height:auto}
 .hzsplit .scroll{overflow:auto}

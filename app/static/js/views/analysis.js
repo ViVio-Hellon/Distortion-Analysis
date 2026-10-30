@@ -55,13 +55,22 @@ function hizumiPanel(h) {
   const rows = grid.map((row, r) => el("tr", {}, el("th", {}, h.y_axis[r]),
     ...row.map((v, c) => el("td", {
       class: (h.anomaly[r][c] ? "anom " : "") + (markSet.has(`${r},${c}`) ? "mark" : ""),
+      "data-rc": `${r},${c}`,
       style: `background:${color(v)}`, title: `X ${h.x_axis_raw[c]} / Y ${h.y_axis_raw[r]} : ${v}`,
     }, fmt0(v)))));
+  // 歪算出位置は表の緑枠とボタンだけを書き換える(全体を描き直すと板歪可視化が読み込み直され、
+  // Z軸強調倍率などの表示設定が元に戻ってしまう)
+  const setMarks = (k) => {
+    marks = k;
+    const on = new Set((k ? h.positions[k] : []).map(([r, c]) => `${r},${c}`));
+    document.querySelectorAll("#tabHizumi table.hz td[data-rc]").forEach((td) => td.classList.toggle("mark", on.has(td.dataset.rc)));
+    document.querySelectorAll("#tabHizumi .posbtns [data-mark]").forEach((b) => b.classList.toggle("on", b.dataset.mark === k));
+  };
   const posBtns = el("div", { class: "posbtns" },
     ...["LU", "LT", "LD", "UP", "CT", "DW", "RU", "RT", "RD"].map((k) => el("button", {
-      type: "button", class: "btn" + (marks === k ? " on" : ""), onclick: () => { marks = k; render(); },
+      type: "button", class: "btn" + (marks === k ? " on" : ""), "data-mark": k, onclick: () => setMarks(k),
     }, k)),
-    el("button", { type: "button", class: "btn", onclick: () => { marks = null; render(); } }, "クリア"));
+    el("button", { type: "button", class: "btn", onclick: () => setMarks(null) }, "クリア"));
   return el("div", { class: "panel" },
     el("div", { class: "row", style: "align-items:center;margin-bottom:6px;gap:8px" },
       el("h2", { style: "margin:0" }, "定盤歪(μm)"),
@@ -150,7 +159,8 @@ function fitTable(box) {
   t.style.zoom = String(k.toFixed(3));
 }
 
-function splitView(left, right) {
+function splitView(leftPanel, right) {
+  const left = el("div", { class: "hzleft" }, leftPanel);
   const wrap = el("div", { class: "hzsplit" });
   const bar = el("div", { class: "hzbar", role: "separator", "aria-orientation": "vertical", title: "ドラッグで比率を変える(ダブルクリックで半分ずつ)" });
   const apply = () => {
@@ -182,9 +192,18 @@ function splitView(left, right) {
 
 function render() {
   const h = last?.hizumi, it = last?.itaatsu;
-  document.getElementById("tabHizumi").replaceChildren(...(h
-    ? [hizumiStats(h), splitView(hizumiPanel(h), viewerPanel())]
-    : [none("この板には歪のデータ(JYOUBAN.csv)がありません。")]));
+  const box = document.getElementById("tabHizumi");
+  const keep = box.querySelector(".hzsplit");
+  if (h && keep) {
+    // 読み直しでは表と数値だけ差し替える(板歪可視化はそのまま。表示設定を戻さない)
+    box.querySelector(".statline")?.replaceWith(hizumiStats(h));
+    keep.querySelector(".hzleft").replaceChildren(hizumiPanel(h));
+    requestAnimationFrame(() => fitTable(keep.querySelector(".hzleft .scroll")));
+  } else {
+    box.replaceChildren(...(h
+      ? [hizumiStats(h), splitView(hizumiPanel(h), viewerPanel())]
+      : [none("この板には歪のデータ(JYOUBAN.csv)がありません。")]));
+  }
   document.getElementById("tabItaatsu").replaceChildren(...(it
     ? [itaatsuStats(it), itaatsuPanel(it)] : [none("この板には板厚のデータ(ITAATSU.csv)がありません。")]));
   // 「異常値除去 / 未処理」は異常値があるときだけ出す
