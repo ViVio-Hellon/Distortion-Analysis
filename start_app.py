@@ -154,6 +154,16 @@ def start(open_browser: bool = True) -> int:
         log().info("多重起動の判定: %s", guard.reason)
 
     try:
+        # データをツールのフォルダの外へ移した。前の置き場所で動いているものを止めてから写す
+        legacy = launch_guard.stop_legacy()
+        if not legacy.should_start:
+            launch_guard.remove_lock(owner_pid=os.getpid())
+            print("前の版が動いています。画面を開きます:", legacy.url, f"({legacy.reason})")
+            _open(legacy.url, open_browser)
+            return 0
+        moved = config.migrate_legacy()
+        if moved:
+            log().info("前の版のデータ(%s)を %s へ写しました", moved, config.data_dir())
         # ロックを書かない前の版が動いていれば、同じ版ならそこへ合流する
         old = launch_guard.find_unlocked()
         if old:

@@ -114,7 +114,7 @@ a{color:var(--accent)}
   <div class="scale" aria-hidden="true"></div>
   <div class="status">
     <span class="pill ok">移植 完了</span>
-    <span class="pill ok">自動テスト 194件 すべて合格</span>
+    <span class="pill ok">自動テスト 212件 すべて合格</span>
     <span class="pill ok">旧ブックの出力とセル単位で突合</span>
     <span class="pill ok">オフライン動作（外部通信 0件）</span>
     <span class="pill warn">現場の PC・実データでの確認 待ち</span>
@@ -138,7 +138,7 @@ a{color:var(--accent)}
       <ul>
         <li>Python 3.9 以上と Flask・waitress だけ（ほかは標準ライブラリ）。</li>
         <li><code>start.bat</code>（または <code>Start.vbs</code>）で起動し、ブラウザで <code>127.0.0.1:8733</code> を開きます。最初に必要なものがそろっているかを確かめます。</li>
-        <li>データは PC ごとの SQLite（<code>data\</code>）に置きます。共有フォルダの DB を複数の PC で直接書くことはしません。</li>
+        <li>データは PC ごとの SQLite（<code>%LOCALAPPDATA%\AIM検査データツール</code>。ツールのフォルダの外）に置きます。共有フォルダの DB を複数の PC で直接書くことはしません。</li>
       </ul>
     </div>
   </div>
@@ -254,7 +254,7 @@ a{color:var(--accent)}
       <span class="how">実際にプロセスを立てて確認：2つ同時に起動 → 1つだけ。版違い → 繋ぎっぱなしの接続があっても古いほうが止まり入れ替わる。強制終了のあと → ロックを掃除して起動。ブラウザでタブを閉じる → 10秒で終了しプロセスも残らない。再読込・画面の移動では終わらない。</span></div>
     <div class="chk"><span class="what">仕掛データ 2026/10/29 の実ファイル</span><span class="res">テキスト・sqlite とも読込 OK</span>
       <span class="how">テキスト: 引当 1,643件・オーダー 5,418件（最後の Ctrl+Z の行は VBA と同じく読まない）。sqlite 3種: 引当 1,699件・オーダー 5,532件・ロット 11,450件を 3.3秒。同じ引当・オーダーで両方を突き合わせ、表題に使う VC・得意先・納入先・製造寸法は一致。</span></div>
-    <div class="chk"><span class="what">自動テスト</span><span class="res">194 件 合格</span>
+    <div class="chk"><span class="what">自動テスト</span><span class="res">212 件 合格</span>
       <span class="how">VBA 互換の部品（Single 演算・Format$・Excel の丸め・セル代入の変換）から API・画面まで。Python 3.9 の文法でも読めることを確認。</span></div>
   </div>
 </section>
@@ -265,13 +265,14 @@ a{color:var(--accent)}
   <div class="tablebox"><table>
     <thead><tr><th>場面</th><th>どうなるか</th></tr></thead>
     <tbody>
-      <tr><td><b>多重起動</b>（アイコンを何回も押した）</td><td>起動すると最初に <code>data\runtime\app.lock</code> を取ります。取れるのは1つだけで、2回目以降は動いているほうの画面を開くだけです。1つ目が立ち上がり中なら最大20秒待ってから開きます。</td></tr>
+      <tr><td><b>多重起動</b>（アイコンを何回も押した）</td><td>起動すると最初にデータフォルダの <code>runtime\app.lock</code> を取ります。取れるのは1つだけで、2回目以降は動いているほうの画面を開くだけです。1つ目が立ち上がり中なら最大20秒待ってから開きます。</td></tr>
       <tr><td>ツールを入れ替えた（版が違う）</td><td>古いほうに終了を頼んでから起動し直します。古いほうが処理の途中なら止めず、古いほうを開きます。</td></tr>
       <tr><td>強制終了・PC の電源断のあと</td><td>残ったロックは次の起動が掃除します。ポート 8733 を別のアプリが使っていれば 8734〜8742 を使います。</td></tr>
       <tr><td><b>放置</b>：タブを閉じた</td><td>約8〜10秒で終了します。再読込・画面の移動では終わりません。</td></tr>
       <tr><td>放置：ブラウザが落ちた（合図なし）</td><td>10分（<code>config\app.json</code> の <code>idle_exit_seconds</code>）で終了します。</td></tr>
       <tr><td>終わらせないとき</td><td>処理中の操作があるうち／別のタブに切り替えた・最小化したタブがあるうち／一度も画面を開いていないとき。</td></tr>
       <tr><td><b>スリープ明け</b></td><td>サーバは「スリープから戻った」と気づいて、そこから10分待ち直します。画面も戻ったことをすぐ伝えます。ツールが起動し直されていた画面には「再読込してください」、繋がらないときは「起動アイコンから起動し直してください」と出します。</td></tr>
+      <tr><td><b>版の入れ替え</b></td><td><code>stop.bat</code> でこのツールだけを止めてからフォルダを差し替えます。まずツール自身に終了を頼み、プロセスが消えるまで確かめます。応答しないときだけ、このツールのプロセスだと確かめてから止めます。処理中なら止めずに知らせます（<code>stop.bat --force</code> で中断）。データはツールの外にあるので、フォルダごと消しても残ります。</td></tr>
       <tr><td>終了ボタン</td><td>ほかの操作が処理中なら「中断して終了しますか？」と聞きます。終了時はブラウザの繋ぎっぱなしの接続も閉じ、6秒で止まらなければ確実に終わらせます。</td></tr>
     </tbody></table></div>
 </section>
@@ -283,7 +284,7 @@ a{color:var(--accent)}
     <tbody>
       <tr><td>検査データ（DIRINFO2・ITAINFO・LOTINFO・JYOUBAN・ITAATSU・画像）</td><td><code>\\NLM-LANDISK\disk1\Data</code></td><td>DB に取り込まず、操作のたびに読み直す</td></tr>
       <tr><td>仕掛データ</td><td>オンライン: 仕掛台帳 sqlite（<code>\\nlmsrvngy03\Read\【New】仕掛\台帳</code>）／オフライン: <code>sikahik・sikaodr&lt;日付&gt;.txt</code></td><td>設定「自動」で、台帳に届けば sqlite、届かなければテキスト。取り込んだ一覧は PC に残る</td></tr>
-      <tr><td>GOT 補正値・変更履歴・校正記録・帳票・表題など</td><td>PC ごとの SQLite（<code>data\</code>）</td><td>画面を開いた後にほかで変わっていたら、読み直してからやり直すよう知らせる</td></tr>
+      <tr><td>GOT 補正値・変更履歴・校正記録・帳票・表題など</td><td>PC ごとの SQLite（<code>%LOCALAPPDATA%\AIM検査データツール</code>。版の入れ替えでツールのフォルダを消しても残る）</td><td>画面を開いた後にほかで変わっていたら、読み直してからやり直すよう知らせる</td></tr>
       <tr><td>校正記録の月次 xlsx</td><td><code>C:\校正履歴</code> と NAS（VBA と同じ2か所）</td><td>校正値Save のたびに保存</td></tr>
       <tr><td>帳票・HIZUMI の Excel 保存</td><td>設定の「Excel 保存先」</td><td>種類ごとのフォルダに保存</td></tr>
     </tbody></table></div>

@@ -118,10 +118,10 @@ def write_lock(port: int, token: str) -> LockInfo:
     return info
 
 
-def read_lock() -> Optional[LockInfo]:
+def read_lock(path: Optional[str] = None) -> Optional[LockInfo]:
     """壊れていれば None(読めないことを理由に起動を止めない)。"""
     try:
-        with open(lock_path(), encoding="utf-8") as f:
+        with open(path or lock_path(), encoding="utf-8") as f:
             raw = json.load(f)
         return LockInfo(**{k: raw[k] for k in LockInfo.__dataclass_fields__ if k in raw})
     except FileNotFoundError:
@@ -346,6 +346,33 @@ def _replace_stale(info: LockInfo, running: str, mine: str) -> GuardResult:
         time.sleep(0.2)
     log.warning("古い版が %.0f秒 で終わりませんでした。合流します", REPLACE_WAIT_SEC)
     return GuardResult(False, url=info.url, reason=f"別の版({running})が終わらない")
+
+
+def legacy_lock_path() -> str:
+    """前の版(データをツールのフォルダの data/ に置いていた)のロック。"""
+    return os.path.join(config.LEGACY_DATA_DIR, "runtime", "app.lock")
+
+
+def stop_legacy() -> GuardResult:
+    """前の置き場所のロックで動いているツールがいれば、終了を頼んでから起動する。
+
+    データを写す前に止める(動いたまま写すと DB が書きかけになる)。処理中で止められなければ合流する。
+    """
+    path = legacy_lock_path()
+    if os.path.normcase(path) == os.path.normcase(lock_path()):
+        return GuardResult(True, reason="同じ置き場所")
+    info = read_lock(path)
+    if info is None or not is_process_alive(info.pid) or not is_our_app(probe_health(info.port)):
+        return GuardResult(True, reason="前の置き場所で動いているものはない")
+    log.warning("前の置き場所(%s)のロックで動いているツールがあります。終了を頼みます", path)
+    if not request_shutdown(info.port, info.token):
+        return GuardResult(False, url=info.url, reason="前の版が処理中なので止めません")
+    deadline = time.monotonic() + REPLACE_WAIT_SEC
+    while time.monotonic() < deadline:
+        if probe_health(info.port, timeout=0.3) is None:
+            return GuardResult(True, reason="前の版を終わらせた")
+        time.sleep(0.2)
+    return GuardResult(False, url=info.url, reason="前の版が終わらない")
 
 
 def request_shutdown(port: int, token: str) -> bool:
