@@ -252,6 +252,14 @@ def calib_clear():
     return jsonify(workspace.calib_state())
 
 
+@bp.post("/api/calib/settings")
+@refusals
+def calib_settings():
+    """判定の基準値(人測定平均値・1*2真値・ブロックゲージ・許容値・測定日のメモ)。"""
+    workspace.calib_set_settings(int(body().get("version", 0)), dict(body().get("values") or {}))
+    return jsonify(workspace.calib_state())
+
+
 @bp.post("/api/calib/edit")
 @refusals
 def calib_edit():

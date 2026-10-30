@@ -399,7 +399,50 @@ def calib_load(folder: str, lot: str, plate: str, test_mode: bool, today: dt.dat
 def calib_state() -> dict:
     with db.reading() as conn:
         s, ver = cal.load_sheet(conn)
-    return {"sheet": s.to_doc(), "version": ver, "loaded": data_sheet_info()}
+    return {"sheet": s.to_doc(), "version": ver, "loaded": data_sheet_info(), "settings": calib_settings_info(s)}
+
+
+def calib_settings_info(s: "cal.CalibSheet") -> dict:
+    """画面の「判定の基準値」に出すもの(セル番地・名前・許容差・欠けているもの)。"""
+    return {
+        "touch": [{"name": name, "label": lbl, "human": cal.HUMAN_REFS[name], "true12": cal.TRUE12_REFS[name],
+                   "tol": cal._TOL[name]} for name, lbl in cal.TOUCH_ITEMS],
+        "laser": [{"name": k, "ref": ref} for k, ref in cal.LASER_REFS.items()],
+        "laser_tol": [{"name": k, "ref": ref} for k, ref in cal.LASER_TOL_REFS.items()],
+        "memo": cal.MEMO_REFS,
+        "missing": cal.missing_settings(s),
+    }
+
+
+def calib_set_settings(version: int, values: dict[str, Any]) -> None:
+    """判定の基準値を入れる(数値の欄は数値だけ。空にもできる。測定日のメモは文字)。"""
+    from . import vba_compat as vc
+    allowed = set(cal.SETTING_REFS) | set(cal.MEMO_REFS.values())
+    clean: dict[str, Any] = {}
+    for ref, v in values.items():
+        if ref not in allowed:
+            raise Refused(f"{ref} は基準値の欄ではありません", 400, "bad_ref")
+        text = "" if v is None else str(v).strip()
+        if ref in cal.MEMO_REFS.values():
+            clean[ref] = text or None
+        elif text == "":
+            clean[ref] = None
+        elif vc.is_numeric(text):
+            clean[ref] = vc.to_double(text)
+        else:
+            raise Refused(f"数値を入れてください: {text}", 400, "not_number")
+
+    def _do(conn: sqlite3.Connection) -> None:
+        s, cur = cal.load_sheet(conn)
+        if cur != version:
+            raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
+        for ref, v in clean.items():
+            if v is None:
+                s.values.pop(ref, None)
+            else:
+                s.values[ref] = v
+        cal.store_sheet(conn, s, cur)
+    db.write(_do)
 
 
 def calib_save(version: int, today: dt.date) -> dict:
@@ -415,7 +458,10 @@ def calib_save(version: int, today: dt.date) -> dict:
             raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
         if kousei is not None and data.get("cells") is not None:
             results["row"] = cal.transfer(s, cal.LoadedData(data["cells"], kousei["cells"]))
-        cal.judge(s)
+        try:
+            cal.judge(s)
+        except cal.CalibSettingMissing as e:
+            raise Refused(str(e)) from None
         cal.judge_1x2(s)
         cal.store_sheet(conn, s, cur)
         cal.archive(conn, s, today)
@@ -433,7 +479,10 @@ def calib_judge(version: int) -> None:
         s, cur = cal.load_sheet(conn)
         if cur != version:
             raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
-        cal.judge(s)
+        try:
+            cal.judge(s)
+        except cal.CalibSettingMissing as e:
+            raise Refused(str(e)) from None
         cal.judge_1x2(s)
         cal.store_sheet(conn, s, cur)
     db.write(_do)

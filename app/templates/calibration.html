@@ -1,19 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="panel" style="margin-bottom:12px">
-  <div class="row" style="align-items:center">
-    <button type="button" class="btn" id="btnLoad">校正値Load</button>
-    <button type="button" class="btn primary" id="btnSave">校正値Save</button>
-    <button type="button" class="btn" id="btnJudge">判定Only</button>
-    <button type="button" class="btn danger" id="btnClear">全クリア</button>
-    <span class="grow"></span>
-    <button type="button" class="btn" id="btnPrint">印刷用ページ</button>
-    <button type="button" class="btn" id="btnExcel">Excelで保存</button>
-  </div>
-  <p class="small muted" id="loaded" style="margin:6px 0 0"></p>
+<div class="panel toolbar compact" style="margin-bottom:8px">
+  <button type="button" class="btn" id="btnLoad">校正値Load</button>
+  <button type="button" class="btn primary" id="btnSave">校正値Save</button>
+  <button type="button" class="btn" id="btnJudge">判定Only</button>
+  <button type="button" class="btn danger" id="btnClear">全クリア</button>
+  <span class="grow"></span>
+  <button type="button" class="btn" id="btnPrint">印刷用ページ</button>
+  <button type="button" class="btn" id="btnExcel">Excelで保存</button>
 </div>
-<div class="panel"><div class="scroll" id="sheet"></div>
-  <p class="small muted">白い欄は直接書き換えられます(Excel と同じく、数字は数値として入ります)。判定の欄は「判定Only」「校正値Save」で書き直されます。</p>
+<p class="small muted" id="loaded" style="margin:0 0 8px"></p>
+<div class="cal-grid">
+  <section class="panel cal-rec">
+    <div class="cal-head">
+      <h2 id="calTitle">校正記録</h2>
+      <span class="small muted">判定の欄は「判定Only」「校正値Save」で書き直されます。測定値の欄は直接書き換えられます。</span>
+      <span class="grow"></span>
+      <span class="cal-legend"><i class="j ok">○</i>公差内 <i class="j plus">0.12</i>上限超え <i class="j minus">-0.12</i>下限割れ</span>
+    </div>
+    <div class="scroll" id="records"></div>
+  </section>
+  <aside class="panel cal-set" id="settings"></aside>
 </div>
 <details class="panel" style="margin-top:12px"><summary>旧ブックから取り込む</summary>
   <p class="small">厚板校正・データ.xlsm(または同じシートを持つ xlsx)から、校正記録・GOT設定値・変更履歴を取り込みます。今の校正記録は置き換わります。</p>

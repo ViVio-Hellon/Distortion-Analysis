@@ -98,7 +98,31 @@ class 判定の規則(unittest.TestCase):
         self.assertIsNone(s.get(9, 4))     # 通常の判定ではとばす
         cal.judge_1x2(s)
         self.assertEqual(s.get(9, 4), "○")
-        self.assertEqual(s.get(23, 27), -1.0)   # Z23 が空 → 0±1.0
+        self.assertEqual(s.get(23, 27), 2235.2)   # Z23(旧ブックの値 2236.24)−1.0
+
+    def test_基準値が欠けていたら判定しない(self):
+        """VBA は空の基準値を 0 として判定していた。画面の「判定の基準値」で入れるよう知らせる。"""
+        s = self.base()
+        s.values.pop("Z11")
+        s.values.pop("AD3")
+        s.set(9, 3, 1529.3)
+        with self.assertRaises(cal.CalibSettingMissing) as cm:
+            cal.judge(s)
+        self.assertIn("人測定平均値 D(巾)", str(cm.exception))
+        self.assertIn("許容値 南", str(cm.exception))
+        self.assertIsNone(s.get(9, 4), "判定欄は書き換えない")
+
+    def test_1x2真値は1x2フラグの行があるときだけ要る(self):
+        s = self.base()
+        s.values.pop("Z23")
+        self.assertEqual(cal.missing_settings(s), [])
+        s.set(9, 24, 1)
+        self.assertEqual(cal.missing_settings(s), ["1*2真値 G(対角)"])
+
+    def test_新しい記録は旧ブックの基準値から始まる(self):
+        s = cal.blank_sheet()
+        self.assertEqual((s.values["Z10"], s.values["AB2"], s.values["AD2"], s.values["AB1"]),
+                         (1528.8555555555554, 9.99, 0.15, "2025.1.24"))
 
 
 class 転記と保存(unittest.TestCase):
@@ -137,3 +161,60 @@ class 転記と保存(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class 画面と印刷(unittest.TestCase):
+    """判定の基準値の入力と、VBA と同じ紙面の印刷ページ。"""
+
+    @classmethod
+    def setUpClass(cls):
+        from .test_web import make_client
+        cls.c = make_client()
+        cls.H = {"X-Tool-Token": "test-token", "Host": "127.0.0.1"}
+
+    def state(self):
+        return self.c.get("/api/calib", headers=self.H).get_json()
+
+    def test_基準値を入れて判定に使う(self):
+        st = self.state()
+        self.assertEqual([t["human"] for t in st["settings"]["touch"]], ["Z10", "Z11", "Z12", "Z13", "Z14", "Z15"])
+        r = self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"Z10": "1528.9", "AB1": "2026.10.30"}},
+                        headers=self.H)
+        self.assertEqual(r.status_code, 200)
+        j = r.get_json()
+        self.assertEqual((j["sheet"]["values"]["Z10"], j["sheet"]["values"]["AB1"]), (1528.9, "2026.10.30"))
+
+    def test_数値でない基準値と決まった欄以外は断る(self):
+        st = self.state()
+        r = self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"Z10": "abc"}}, headers=self.H)
+        self.assertEqual(r.status_code, 400)
+        r = self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"C9": "1"}}, headers=self.H)
+        self.assertEqual(r.status_code, 400)
+
+    def test_基準値が欠けていたら判定Onlyは断る(self):
+        st = self.state()
+        self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"AD2": ""}}, headers=self.H)
+        st = self.state()
+        self.assertIn("許容値 北", st["settings"]["missing"])
+        r = self.c.post("/api/calib/judge", json={"version": st["version"]}, headers=self.H)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("許容値 北", r.get_json()["error"]["message"])
+        self.c.post("/api/calib/settings", json={"version": st["version"], "values": {"AD2": "0.15"}}, headers=self.H)
+
+    def test_印刷はVBAの紙面と同じく2ページ(self):
+        r = self.c.get("/report/calibration", headers={"Host": "127.0.0.1"}, query_string={"t": "test-token"})
+        html = r.get_data(as_text=True)
+        r.close()
+        self.assertEqual(html.count('class="pg"'), 2)            # B〜W(記録)と X〜AJ(基準値)
+        self.assertIn("scale(0.4300)", html)                       # VBA の印刷倍率 43%
+        self.assertIn("size:A4 portrait", html)
+        self.assertIn("ﾀｯﾁｾﾝｻｰ", html)
+
+
+class 表示形式(unittest.TestCase):
+    def test_負の数は括弧で赤(self):
+        from inspection_tool import hyoudai_view as hv
+        self.assertEqual(hv.num_text(-0.04, "0.000_);[Red]\\(0.000\\)"), ("(0.040)", True))
+        self.assertEqual(hv.num_text(1528.86, "0.0_);[Red]\\(0.0\\)"), ("1528.9", False))
+        self.assertEqual(hv.num_text(36.1, "0.0_ "), ("36.1", False))
+        self.assertEqual(hv.num_text(1, "yyyy/m/d\\ h:mm;@"), ("1", False))

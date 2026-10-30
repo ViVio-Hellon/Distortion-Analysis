@@ -123,11 +123,12 @@ def calib_display(v, r: int, c: int) -> str:
 
 @bp.get("/report/calibration")
 def report_calibration():
+    """VBA の校正記録シートと同じ紙面(B1:AJ40・A4 縦・43%・横は中央)。セルの大きさは変えず、
+    入りきらない文字だけ小さくする。"""
+    from inspection_tool import hyoudai_view
     with db.reading() as conn:
         s, _ver = cal.load_sheet(conn)
-    rep = Report(title="校正記録", setup=PageSetup(header_left="校正記録", header_right="&D  印刷"), extra_css=_CAL_CSS)
-    rep.add_sheet(calib_table_html(s.to_doc()))
-    return _html(render(rep))
+    return _html(hyoudai_view.render_page(cal.print_sheet(s), "校正記録"))
 
 
 @bp.post("/api/excel/calibration")

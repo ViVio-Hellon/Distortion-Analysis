@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Optional
 
 from . import vba_compat as vc
@@ -70,6 +71,26 @@ def _text(v: Any, wrap: bool) -> str:
     return esc(s)
 
 
+_NF_DEC = re.compile(r"0\.(0+)")
+
+
+def num_text(v: Any, nf: str) -> tuple[str, bool]:
+    """数値の表示形式(よく使う形だけ): "0.0" "0.000_);[Red]\\(0.000\\)" "0.0_ " など。(文字, 赤か)。
+
+    負の数の書式(2つ目の区切り)に [Red] があれば赤、括弧があれば (1.2) のように出す。日付・文字の書式は標準と同じ。
+    """
+    secs = nf.split(";")
+    pos = secs[0]
+    if any(ch in pos.lower() for ch in "ymdh@") or "0" not in pos:
+        return vc.general_text(v), False
+    m = _NF_DEC.search(pos)
+    dec = len(m.group(1)) if m else 0
+    if v < 0 and len(secs) > 1:
+        t = vc.format_fixed(abs(v), dec)
+        return (f"({t})" if "(" in secs[1] else t), "[red]" in secs[1].lower()
+    return vc.format_fixed(v, dec), False
+
+
 def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
     cover: dict[tuple[int, int], Any] = {}
     span: dict[tuple[int, int], tuple[int, int]] = {}
@@ -96,9 +117,17 @@ def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
                 st = dict(st, bd=bd)
             attrs = (f' rowspan="{rs}"' if rs > 1 else "") + (f' colspan="{cs}"' if cs > 1 else "")
             v = ws.get(r, c)
-            if "al" not in st and isinstance(v, (int, float)) and not isinstance(v, bool):
+            is_num = isinstance(v, (int, float)) and not isinstance(v, bool)
+            if "al" not in st and is_num:
                 st = dict(st, al="r")
-            tds.append(f'<td{attrs} style="{_cell_css(st)}">{_text(v, bool(st.get("w")))}</td>')
+            if is_num and st.get("nf"):
+                text, red = num_text(v, str(st["nf"]))
+                if red:
+                    st = dict(st, fc="FF0000")
+                body = esc(text)
+            else:
+                body = _text(v, bool(st.get("w")))
+            tds.append(f'<td{attrs} style="{_cell_css(st)}">{body}</td>')
         rows.append(f'<tr style="height:{row_pt(ws, r)}pt">{"".join(tds)}</tr>')
     return f'<table class="xs"><colgroup>{cols}</colgroup>{"".join(rows)}</table>'
 
@@ -187,17 +216,32 @@ def pages(ws: Sheet) -> tuple[list[str], dict[str, Any]]:
                 start, acc = r, 0.0
             acc += h * k
         groups.append((start, r2))
+    # 横に入りきらなければ列で区切る(Excel と同じく、下へ進んでから右へ)
+    col_groups = [(c1, c2)]
+    if not fill and not page.get("fit") and width * k > avail_w + 0.01:
+        col_groups, start, acc = [], c1, 0.0
+        for c in range(c1, c2 + 1):
+            w = col_pt(ws, c)
+            if acc + w * k > avail_w + 0.01 and c > start:
+                col_groups.append((start, c - 1))
+                start, acc = c, 0.0
+            acc += w * k
+        col_groups.append((start, c2))
     out = []
-    for g1, g2 in groups:
-        gy = y0 + sum(row_pt(ws, r) for r in range(r1, g1))
-        gh = sum(row_pt(ws, r) for r in range(g1, g2 + 1))
-        body = _cells_html(ws, g1, g2, c1, c2)
-        shapes = "".join(_shape_html(s, x0, gy) for s in ws.shapes
-                         if s["top"] < gy + gh and s["top"] + s["height"] > gy)
-        ox = (avail_w - width * k) / 2 if page.get("center_h") or fill else 0.0
-        oy = (avail_h - gh * k) / 2 if page.get("center_v") or fill else 0.0
-        out.append(f'<div class="xp" style="left:{max(ox, 0):.2f}pt;top:{max(oy, 0):.2f}pt;width:{width}pt;'
-                   f'height:{gh}pt;transform:scale({k:.4f})">{body}{shapes}</div>')
+    for h1, h2 in col_groups:
+        gx = sum(col_pt(ws, c) for c in range(1, h1))
+        gw = sum(col_pt(ws, c) for c in range(h1, h2 + 1)) if len(col_groups) > 1 else width
+        for g1, g2 in groups:
+            gy = y0 + sum(row_pt(ws, r) for r in range(r1, g1))
+            gh = sum(row_pt(ws, r) for r in range(g1, g2 + 1))
+            body = _cells_html(ws, g1, g2, h1, h2)
+            shapes = "".join(_shape_html(s, gx, gy) for s in ws.shapes
+                             if s["top"] < gy + gh and s["top"] + s["height"] > gy
+                             and s["left"] < gx + gw and s["left"] + s["width"] > gx)
+            ox = (avail_w - gw * k) / 2 if page.get("center_h") or fill else 0.0
+            oy = (avail_h - gh * k) / 2 if page.get("center_v") or fill else 0.0
+            out.append(f'<div class="xp" style="left:{max(ox, 0):.2f}pt;top:{max(oy, 0):.2f}pt;width:{gw}pt;'
+                       f'height:{gh}pt;transform:scale({k:.4f})">{body}{shapes}</div>')
     return out, {"landscape": landscape, "margins_mm": m, "paper": (paper_w, paper_h)}
 
 
@@ -218,6 +262,16 @@ body.embed .pg{box-shadow:none;margin:0 0 6px;outline:1px solid #cbd2d9}
 """
 
 
+# セルの大きさは変えず、入りきらない文字だけを小さくする(Excel の「縮小して全体を表示」と同じ考え)。
+# 幅と高さ(行の高さ)の両方を見る。結合セルは幅だけ見る
+FIT_JS = ("function fit(){var tds=document.querySelectorAll('table.xs td');for(var i=0;i<tds.length;i++){"
+          "var td=tds[i];if(!td.textContent)continue;var tr=td.parentNode;var hpt=parseFloat(tr.style.height)||0;"
+          "var hpx=hpt*96/72;var span=td.rowSpan>1;var fs=parseFloat(getComputedStyle(td).fontSize);var n=0;"
+          "while(n<60&&fs>4&&(td.scrollWidth>td.clientWidth+1||(!span&&hpx&&td.offsetHeight>hpx+1))){"
+          "fs-=0.5;td.style.fontSize=fs+'px';td.style.lineHeight='1.1';n++;}}}"
+          "fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);")
+
+
 def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0) -> str:
     bodies, setup = pages(ws)
     pw, ph = setup["paper"]
@@ -232,10 +286,11 @@ def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0
     html_pages = "".join(f'<div class="pg"><div class="in">{b}</div></div>' for b in bodies)
     bar = ('<div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button>'
            '<button type="button" id="doClose">閉じる</button>'
-           '<span class="note">印刷ダイアログで用紙(A4・横)を確認してください。</span></div>')
+           f'<span class="note">印刷ダイアログで用紙(A4・{"横" if setup["landscape"] else "縦"})と'
+           '倍率「100%(既定)」を確認してください。</span></div>')
     script = ("<script>(function(){var p=document.getElementById('doPrint');if(p)p.addEventListener('click',"
               "function(){window.print();});var c=document.getElementById('doClose');if(c)c.addEventListener("
-              "'click',function(){window.close();});})();</script>")
+              "'click',function(){window.close();});" + FIT_JS + "})();</script>")
     cls = ' class="embed"' if embed else ""
     return (f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>{esc(title)}</title>'
             f'<style>{BASE_CSS}{CSS}{page_css}</style></head><body{cls}>{bar}{html_pages}{script}</body></html>')

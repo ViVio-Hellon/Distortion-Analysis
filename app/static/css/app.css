@@ -246,3 +246,48 @@ button.subtab{cursor:pointer;font:inherit;font-size:14px}
 .ovrows{display:block;position:relative}
 .ovrows span{position:absolute;left:0;right:0;transform:translateY(-50%)}
 .mos img{object-fit:fill}   /* 画素は正方形ではないので、実寸の枠いっぱいに伸ばす */
+/* 校正記録: 左に月の記録、右に判定の基準値。セルの大きさは固定(文字が長くても表は崩さない) */
+.cal-grid{display:grid;grid-template-columns:minmax(0,1fr) 450px;gap:12px;align-items:start}
+@media (max-width:1400px){.cal-grid{grid-template-columns:1fr}}
+.cal-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.cal-head h2{margin:0}
+.cal-legend{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+table.calrec{border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:13px}
+table.calrec th,table.calrec td{border-bottom:1px solid var(--line);height:28px;padding:0;overflow:hidden;white-space:nowrap}
+table.calrec thead th{background:var(--soft);font-weight:600;font-size:12px;padding:2px 4px;position:sticky;top:0;z-index:1;border-bottom:1px solid var(--line)}
+table.calrec thead tr:nth-child(2) th{top:24px}
+table.calrec th.grp{border-left:2px solid var(--line)}
+table.calrec th.day{width:44px;text-align:right;padding-right:8px;font-weight:400;color:var(--muted)}
+table.calrec tbody tr.has th.day{color:var(--ink);font-weight:600}
+table.calrec tbody tr:hover td,table.calrec tbody tr:hover th{background:var(--sel-bg)}
+table.calrec td{width:64px}
+table.calrec td.jc{width:52px;text-align:center}
+table.calrec td:nth-child(3),table.calrec td:nth-child(15){border-left:2px solid var(--line)}
+table.calrec td:nth-child(23){border-left:2px solid var(--line)}
+input.cv{width:100%;box-sizing:border-box;border:0;background:transparent;font-family:var(--f-num);font-size:13px;text-align:right;padding:2px 6px;color:inherit}
+input.cv:focus{outline:2px solid var(--focus);background:var(--panel)}
+input.cv.t{width:100%}
+input.cv.s{text-align:center}
+td:has(> input.cv.t){width:52px}
+i.j{font-style:normal;font-family:var(--f-num);font-size:12.5px;display:inline-block;min-width:34px;padding:1px 4px;border-radius:9px}
+i.j.ok{color:var(--ok);background:var(--ok-bg);font-weight:700;font-size:13px}
+i.j.plus{color:var(--blue-text);font-weight:700}
+i.j.minus{color:var(--red-text);font-weight:700}
+.cal-set h2{margin:0 0 4px}
+.cal-set h3{margin:14px 0 2px;font-size:14.5px}
+.cal-set p{margin:2px 0 6px}
+table.settbl{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}
+table.settbl th,table.settbl td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left;white-space:nowrap}
+table.settbl tr:first-child th{font-size:11.5px;color:var(--muted);font-weight:400}
+table.settbl td.tol{font-family:var(--f-num);color:var(--muted)}
+table.settbl .rng{font-family:var(--f-num);font-size:12px}
+input.sv{width:100%;box-sizing:border-box;font-family:var(--f-num);font-size:13px;text-align:right;padding:3px 5px}
+table.settbl th:first-child{width:62px}
+table.settbl td.tol{width:40px}
+input.memo{width:120px}
+.memorow{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);margin-top:6px}
+.setmiss{color:var(--bad);background:var(--bad-bg);padding:6px 8px;border-radius:6px;font-size:13px}
+table.settbl.touch tr>*:nth-child(2),table.settbl.touch tr>*:nth-child(5){width:92px}
+table.settbl.touch tr>*:nth-child(3){width:36px}
+table.settbl.touch input.sv{font-size:12.5px;padding:3px 4px}
+table.settbl .rng{font-size:11.5px;white-space:nowrap}

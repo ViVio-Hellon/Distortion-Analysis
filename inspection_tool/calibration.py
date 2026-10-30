@@ -30,6 +30,7 @@ from . import db
 from . import vba_compat as vc
 from . import xlsx_io
 from .jyouban import Jyouban
+from .sheet_model import Sheet  # noqa: F401  (print_sheet の戻り値)
 
 BLUE = "0000FF"
 RED = "FF0000"
@@ -81,6 +82,58 @@ class CalibSheet:
         return max(rows) if rows else 1
 
 
+# ---------------------------------------------------------------------------
+# 判定の基準値(VBA ではシートの上に直接入れていた欄。画面の「判定の基準値」で入れる)
+# ---------------------------------------------------------------------------
+
+# タッチセンサー: 人測定平均値(通常の判定)と 1*2 真値(1*2 フラグの行)。許容差はコードの固定値(VBA と同じ)
+TOUCH_ITEMS = [("C", "C(巾)"), ("D", "D(巾)"), ("E", "E(巾)"), ("A", "A(丈)"), ("B", "B(丈)"), ("G", "G(対角)")]
+HUMAN_REFS = {name: f"Z{10 + i}" for i, (name, _l) in enumerate(TOUCH_ITEMS)}
+TRUE12_REFS = {name: f"Z{18 + i}" for i, (name, _l) in enumerate(TOUCH_ITEMS)}
+# 定盤レーザー: ブロックゲージの値(北/南 × 10mm/15mm)と許容値(北/南)
+LASER_REFS = {"北10": "AB2", "北15": "AC2", "南10": "AB3", "南15": "AC3"}
+LASER_TOL_REFS = {"北": "AD2", "南": "AD3"}
+# 基準値を測った日のメモ(VBA のシートの AB1・Z8 に書いてあったもの)
+MEMO_REFS = {"laser": "AB1", "touch": "Z8"}
+SETTING_REFS = (list(HUMAN_REFS.values()) + list(TRUE12_REFS.values()) + list(LASER_REFS.values())
+                + list(LASER_TOL_REFS.values()))
+
+# 初めて使うときの値(旧ブック 厚板校正・データ.xlsm の校正記録シートに入っていた値)
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "Z10": 1528.8555555555554, "Z11": 1528.7333333333336, "Z12": 1529.177777777778,
+    "Z13": 3053.2777777777783, "Z14": 3053.244444444445, "Z15": 3414.4666666666667,
+    "Z18": 1000.4777777777776, "Z19": 1000.688888888889, "Z20": 1000.5444444444446,
+    "Z21": 2000.4777777777776, "Z22": 2000.4777777777776, "Z23": 2236.2444444444445,
+    "AB2": 9.99, "AC2": 14.96, "AB3": 9.96, "AC3": 15.01, "AD2": 0.15, "AD3": 0.15,
+    "AB1": "2025.1.24", "Z8": "2023.10.9",
+}
+
+
+class CalibSettingMissing(ValueError):
+    pass
+
+
+def missing_settings(s: CalibSheet) -> list[str]:
+    """判定に要る基準値のうち、入っていないもの(名前)。1*2 真値は 1*2 フラグの行があるときだけ要る。"""
+    def empty(ref: str) -> bool:
+        v = s.values.get(ref)
+        return v in (None, "") or not vc.is_numeric(v)
+    out = [f"人測定平均値 {lbl}" for name, lbl in TOUCH_ITEMS if empty(HUMAN_REFS[name])]
+    out += [f"ブロックゲージ {k}mm" for k, ref in LASER_REFS.items() if empty(ref)]
+    out += [f"許容値 {k}" for k, ref in LASER_TOL_REFS.items() if empty(ref)]
+    if any(s.get(r, 24) not in (None, "") for r in range(FIRST_ROW, LAST_ROW + 1)):
+        out += [f"1*2真値 {lbl}" for name, lbl in TOUCH_ITEMS if empty(TRUE12_REFS[name])]
+    return out
+
+
+def check_settings(s: CalibSheet) -> None:
+    """基準値が欠けていたら判定しない(VBA は空のまま 0 として判定していた)。"""
+    miss = missing_settings(s)
+    if miss:
+        raise CalibSettingMissing("判定の基準値が入っていません: " + "・".join(miss)
+                                  + "。画面の「判定の基準値」で入れてください。")
+
+
 def blank_sheet(title: str = "") -> CalibSheet:
     """見出しだけの校正記録(旧ブックの校正記録シートの見出しと同じ)。"""
     s = CalibSheet()
@@ -93,6 +146,7 @@ def blank_sheet(title: str = "") -> CalibSheet:
         "Z17": "1*2真値", "Y18": "C（巾）", "Y19": "D（巾）", "Y20": "E（巾）", "Y21": "A（丈）", "Y22": "B（丈）",
     }
     s.values.update(fixed)
+    s.values.update(DEFAULT_SETTINGS)
     if title:
         s.values["C3"] = title
     for i in range(1, 32):
@@ -262,6 +316,7 @@ def _touch_judge_row(s: CalibSheet, row: int, base_row: int) -> None:
 
 def judge(s: CalibSheet) -> None:
     """`Hantei`(レーザーとタッチセンサー。1*2 フラグの行は除く)。"""
+    check_settings(s)
     er = s.last_row(3)
     for i in range(9, er + 1):
         for a in range(4, 23, 2):
@@ -301,7 +356,12 @@ def load_sheet(conn: sqlite3.Connection) -> tuple[CalibSheet, int]:
     row = conn.execute("SELECT doc, version FROM calib_month WHERE month=?", (SHEET_KEY,)).fetchone()
     if row is None:
         return blank_sheet(), 0
-    return CalibSheet(json.loads(row["doc"])), int(row["version"])
+    sheet = CalibSheet(json.loads(row["doc"]))
+    if not any(ref in sheet.values for ref in SETTING_REFS):
+        # 基準値の欄が1つも無い(基準値の入力欄を作る前の版で始めた記録)。旧ブックの値から始める
+        for ref, v in DEFAULT_SETTINGS.items():
+            sheet.values.setdefault(ref, v)
+    return sheet, int(row["version"])
 
 
 class CalibConflict(RuntimeError):
@@ -382,6 +442,24 @@ def import_sheet(values: dict[tuple[int, int], Any]) -> CalibSheet:
         if v == "○":
             s.style(r, c, size=18)
     return s
+
+
+def print_sheet(s: CalibSheet) -> "Sheet":
+    """印刷用: 旧ブックの校正記録シートの書式(列幅・行の高さ・字・罫線・塗り・表示形式・印刷範囲 B1:AJ40・
+    A4 縦 43%)の雛形に、校正記録の値と判定の色・大きさを重ねる。"""
+    from .hyoudai import template
+    ws = template("校正記録", with_page=True)
+    for ref, v in s.values.items():
+        r, c = xlsx_io.split_ref(ref)
+        ws.put(r, c, v)
+    for ref, st in s.styles.items():
+        r, c = xlsx_io.split_ref(ref)
+        f = ws.fmt.setdefault((r, c), {})
+        if st.get("color"):
+            f["fc"] = st["color"]
+        if st.get("size"):
+            f["sz"] = float(st["size"])
+    return ws
 
 
 def copy_sheet(s: CalibSheet) -> CalibSheet:
