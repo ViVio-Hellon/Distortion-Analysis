@@ -275,13 +275,22 @@ class Workbook:
         return buf.getvalue()
 
     def save(self, path: str) -> None:
-        """一時ファイルに書いてから置き換える(書きかけのファイルを残さない)。"""
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        data = self.to_bytes()
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
+        """一時ファイルに書いてから置き換える(書きかけのファイルを残さない)。保存先・件数・時間をログに書く。"""
+        import time
+        from . import logging_utils
+        t0 = time.monotonic()
+        try:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            data = self.to_bytes()
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+        except OSError as e:
+            logging_utils.save_failed(path, e, "Excel")
+            raise
+        cells = sum(len(getattr(s, "cells", {})) for s in self.sheets)
+        logging_utils.data_saved(path, f"{len(self.sheets)}シート {cells}セル", time.monotonic() - t0, "Excel")
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +309,16 @@ def _is_date_format(code: str) -> bool:
 
 
 def read_sheet(path: str, sheet_name: str) -> dict[tuple[int, int], Any]:
-    """xlsx / xlsm の1シートを {(行, 列): 値} で返す(式は計算済みの値)。"""
+    """xlsx / xlsm の1シートを {(行, 列): 値} で返す(式は計算済みの値)。読込先・件数・時間をログに書く。"""
+    import time
+    from . import logging_utils
+    t0 = time.monotonic()
+    out = _read_sheet(path, sheet_name)
+    logging_utils.data_read(f"{path}「{sheet_name}」", f"{len(out)}セル", time.monotonic() - t0, "Excel")
+    return out
+
+
+def _read_sheet(path: str, sheet_name: str) -> dict[tuple[int, int], Any]:
     import xml.etree.ElementTree as ET
     with zipfile.ZipFile(path) as z:
         wb = ET.fromstring(z.read("xl/workbook.xml"))

@@ -19,11 +19,13 @@ from __future__ import annotations
 import datetime as dt
 import os
 import re
+import time
 import shutil
 import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from . import logging_utils
 from . import vba_compat as vc
 from .sheet_model import VbaRuntimeError, compare_literal, cstr
 
@@ -533,14 +535,18 @@ def read_text_file(path: str) -> str:
 def load_hiki_text(path: str, today: dt.date) -> Loaded:
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
+    t0 = time.monotonic()
     rows = parse_hiki_text(read_text_file(path), today)
+    logging_utils.data_read(path, len(rows), time.monotonic() - t0, "仕掛データ(引当・テキスト)")
     return Loaded("hiki", "text", path, _file_time(path), HIKI_HEADERS, rows)
 
 
 def load_order_text(path: str, today: dt.date) -> Loaded:
     if not os.path.isfile(path):
         raise FileNotFoundError(path)
+    t0 = time.monotonic()
     rows = parse_order_text(read_text_file(path), today)
+    logging_utils.data_read(path, len(rows), time.monotonic() - t0, "仕掛データ(オーダー・テキスト)")
     return Loaded("order", "text", path, _file_time(path), ORDER_HEADERS, rows)
 
 
@@ -652,7 +658,8 @@ def read_db_table(path: str, table: str, cache_dir: str) -> tuple[list[str], lis
 
 
 def read_db(path: str, table: str, cache_dir: str) -> tuple[list[str], list[dict[str, Any]], str]:
-    """表を読む。3つ目は台帳の作成日時(表「_更新情報」の 作成日時。無ければ "")。"""
+    """表を読む。3つ目は台帳の作成日時(表「_更新情報」の 作成日時。無ければ "")。読込先・件数・時間をログに書く。"""
+    t0 = time.monotonic()
     local = _copy_local(path, cache_dir)
     conn = sqlite3.connect(f"file:{local}?mode=ro", uri=True)
     conn.text_factory = _decode
@@ -669,6 +676,7 @@ def read_db(path: str, table: str, cache_dir: str) -> tuple[list[str], list[dict
             pass
     finally:
         conn.close()
+    logging_utils.data_read(f"{path}「{table}」", len(rows), time.monotonic() - t0, "仕掛台帳")
     return cols, rows, made
 
 

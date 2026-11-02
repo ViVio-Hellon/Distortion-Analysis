@@ -28,15 +28,22 @@ from . import vba_compat as vc
 
 
 def read_text(path: str) -> str:
-    """検査機のテキストを読む。BOM があれば UTF-8、なければ CP932(読めなければ UTF-8)。"""
+    """検査機のテキストを読む。BOM があれば UTF-8、なければ CP932(読めなければ UTF-8)。読込先・行数・時間をログに書く。"""
+    import time
+    from . import logging_utils
+    t0 = time.monotonic()
     with open(path, "rb") as f:
         raw = f.read()
     if raw.startswith(b"\xef\xbb\xbf"):
-        return raw[3:].decode("utf-8", errors="replace")
-    try:
-        return raw.decode("cp932")
-    except UnicodeDecodeError:
-        return raw.decode("utf-8", errors="replace")
+        text = raw[3:].decode("utf-8", errors="replace")
+    else:
+        try:
+            text = raw.decode("cp932")
+        except UnicodeDecodeError:
+            text = raw.decode("utf-8", errors="replace")
+    logging_utils.data_read(path, f"{text.count(chr(10)) + (1 if text and not text.endswith(chr(10)) else 0)}行",
+                            time.monotonic() - t0, "検査データ")
+    return text
 
 
 def vba_read_csv(path: str) -> list[list[Optional[str]]]:

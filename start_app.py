@@ -17,6 +17,7 @@ import os
 import signal
 import sys
 import threading
+import time
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +64,7 @@ class AppServer:
         self._server = create_server(app, host=host, port=port, threads=8, ident="aim-inspection")
         self._lock = threading.Lock()
         self._stop_requested = False
+        self.stop_reason = ""
 
     def run_in_background(self) -> threading.Thread:
         t = threading.Thread(target=self._run, name="waitress", daemon=True)
@@ -81,13 +83,14 @@ class AppServer:
     def stop_requested(self) -> bool:
         return self._stop_requested
 
-    def stop(self) -> None:
+    def stop(self, reason: str = "") -> None:
         """止める。2 回呼ばれても安全(画面の「終了」と自動終了が続けて来ることがある)。"""
         with self._lock:
             if self._stop_requested:
                 return
             self._stop_requested = True
-        log().info("停止します")
+            self.stop_reason = reason or "停止の要求"
+        log().info("停止します(%s)", self.stop_reason)
         server = self._server
         try:
             # 先に処理スレッドを畳み、返しかけの応答を出し切らせてからソケットを閉じる
@@ -115,7 +118,9 @@ def log():
 def _hard_exit() -> None:
     """後始末をしてから確実に落とす(os._exit は finally を通らないので、ロックは先に消す)。"""
     import logging
-    from inspection_tool import launch_guard
+    from inspection_tool import launch_guard, logging_utils
+    log().warning("待ち受けが止まらないので、プロセスを終わらせます")
+    logging_utils.write_record("終了", reason="止まらないので強制終了")
     launch_guard.remove_lock(owner_pid=os.getpid())
     logging.shutdown()
     os._exit(0)
@@ -134,13 +139,35 @@ def _hold_until_stopped(srv, thread) -> None:
         return
 
 
+def _log_start(srv, info: dict) -> None:
+    """起動: 時刻・ツール名・版・PC・場所(動作ログと記録の両方)。"""
+    import platform
+    from inspection_tool import config, log_names, logging_utils
+    detail = {"url": srv.url, "pid": os.getpid(), "python": platform.python_version(),
+              "app_root": config.BASE_DIR, "data_dir": config.data_dir(), "log_dir": logging_utils.log_dir()}
+    log().info("起動: %s 版 %s PC=%s %s", log_names.TOOL_NAME, config.version(), log_names.pc_name(),
+               " ".join(f"{k}={v}" for k, v in detail.items()))
+    if logging_utils.fallback_why:
+        log().warning(logging_utils.fallback_why)
+    logging_utils.write_record("起動", **detail)
+
+
+def _log_end(srv, started: float) -> None:
+    """終了: 時刻・理由・稼働時間。"""
+    from inspection_tool import config, log_names, logging_utils
+    up = time.monotonic() - started
+    reason = getattr(srv, "stop_reason", "") or "待ち受けが終わった"
+    log().info("終了: %s 版 %s (理由: %s / 稼働 %.0f分)", log_names.TOOL_NAME, config.version(), reason, up / 60)
+    logging_utils.write_record("終了", reason=reason, uptime_sec=round(up))
+
+
 def _open(url: str, open_browser: bool) -> None:
     if open_browser:
         webbrowser.open(url)
 
 
 def start(open_browser: bool = True) -> int:
-    from inspection_tool import config, idle_exit, launch_guard
+    from inspection_tool import config, idle_exit, launch_guard, logging_utils
     info = config.app_info()
 
     # ---- 多重起動の判定: まずロックを取る(取れなかった 2 つ目は合流する) ----
@@ -181,6 +208,7 @@ def start(open_browser: bool = True) -> int:
         srv = AppServer(app, launch_guard.host(), port)
         app.config["STOP"] = srv.stop
         thread = srv.run_in_background()
+        started = time.monotonic()
     except BaseException:
         launch_guard.remove_lock(owner_pid=os.getpid())
         raise
@@ -189,24 +217,26 @@ def start(open_browser: bool = True) -> int:
         # 待ち受けが始まってからポートとトークンを書く(先に書くと、失敗したロックが残る)
         launch_guard.write_lock(port, app.config["TOKEN"])
         pres = app.config["PRESENCE"]
-        idle_exit.install(srv.stop, lambda: pres.busy > 0,
+        idle_exit.install(lambda: srv.stop("自動終了(画面が閉じられた・放置)"), lambda: pres.busy > 0,
                           idle_sec=float(info.get("idle_exit_seconds", idle_exit.IDLE_SEC)))
+        stop_watch = threading.Event()
+        logging_utils.watch_running(stop_watch)          # 走ったままの処理(30秒・3分・10分)を知らせる
         try:   # 外から止められた(タスクの終了など)ときも、ロックを消してから終わる
-            signal.signal(signal.SIGTERM, lambda *_a: srv.stop())
+            signal.signal(signal.SIGTERM, lambda *_a: srv.stop("外から停止(SIGTERM)"))
         except (ValueError, OSError):
             pass
         print("起動しました:", srv.url)
-        log().info("起動しました: %s (pid=%s)", srv.url, os.getpid())
+        _log_start(srv, info)
         _open(srv.url, open_browser)
         try:
             _hold_until_stopped(srv, thread)
         except KeyboardInterrupt:          # start.bat で Ctrl+C
-            srv.stop()
+            srv.stop("Ctrl+C")
             _hold_until_stopped(srv, thread)
         return 0
     finally:
         launch_guard.remove_lock(owner_pid=os.getpid())
-        log().info("終了しました")
+        _log_end(srv, started)
 
 
 def main() -> int:

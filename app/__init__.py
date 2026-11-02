@@ -13,13 +13,15 @@ import logging
 import secrets
 import threading
 import time
-import traceback
 from typing import Any
 
 from flask import Flask, abort, g, jsonify, request
 
 from inspection_tool import config, db, idle_exit
+from inspection_tool import logging_utils as lu
 from inspection_tool.logging_utils import get_logger, new_op_id
+
+from . import oplog
 
 log = get_logger("app")
 
@@ -75,6 +77,16 @@ def create_app(token: str | None = None) -> Flask:
         pres: Presence = app.config["PRESENCE"]
         with pres.lock:
             pres.busy += 1
+        if path.startswith(TOKEN_PREFIXES) and path not in oplog.QUIET:
+            # 処理の開始(終了は _done で必ず対にして書く)
+            name, is_op = oplog.op_name(request.method, path)
+            body = request.get_json(silent=True) if request.method == "POST" else None
+            detail = {"method": request.method, "path": path, "args": oplog.brief(request.args.to_dict()),
+                      "body": oplog.brief(body) if body else None}
+            g.op_name, g.op_is_op = name, is_op
+            g.op_token = lu.begin_op(name, op_id=g.op, **{k: v for k, v in detail.items() if v})
+            log.info("開始: %s (%s %s)%s", name, request.method, path,
+                     f" {detail['args']}" if detail["args"] else "")
         return None
 
     @app.teardown_request
@@ -82,6 +94,25 @@ def create_app(token: str | None = None) -> Flask:
         pres: Presence = app.config["PRESENCE"]
         with pres.lock:
             pres.busy = max(0, pres.busy - 1)
+        token = g.pop("op_token", None)
+        if token is None:
+            return
+        try:
+            sec = time.monotonic() - g.get("t0", time.monotonic())
+            status = g.get("status", 500 if exc else 200)
+            name = g.get("op_name", "")
+            level, slow = lu.slow_label(sec)
+            if status >= 500:
+                level = logging.ERROR
+            result = "成功" if status < 400 else ("断り" if status < 500 else "エラー")
+            log.log(level, "終了: %s → %s %s (%.2f秒)%s", name, status, result, sec, slow)
+            if g.get("op_is_op"):
+                op = lu.current_op() or {}
+                lu.write_record("操作", op_id=g.get("op", ""), name=name, method=request.method, path=request.path,
+                                status=status, result=result, seconds=round(sec, 3),
+                                message=g.get("op_message", ""), detail=op.get("detail", {}))
+        finally:
+            lu.end_op(token)
 
     @app.after_request
     def _after(resp: Any) -> Any:
@@ -91,14 +122,14 @@ def create_app(token: str | None = None) -> Flask:
             resp.headers["Cache-Control"] = "no-store"
         else:
             resp.headers["Cache-Control"] = resp.headers.get("Cache-Control", "no-cache")
-        ms = int((time.monotonic() - getattr(g, "t0", time.monotonic())) * 1000)
-        if request.path.startswith(("/api/", "/report/")) and request.path not in ("/api/alive", "/api/health"):
-            log.info("%s %s → %s (%dms)", request.method, request.path, resp.status_code, ms, extra={"op": g.get("op", "")})
+        g.status = resp.status_code
         return resp
 
     @app.errorhandler(ApiError)
     def _api_error(e: ApiError) -> Any:
-        log.info("断り %s %s「%s」", request.path, e.code, e.message, extra={"op": g.get("op", "")})
+        # 警告: 業務上できない・入力の誤り(処理はここで中断)
+        log.warning("断り(処理を中断しました) %s %s「%s」", request.path, e.code, e.message)
+        g.op_message = e.message
         return jsonify({"error": {"code": e.code, "message": e.message}}), e.status
 
     @app.errorhandler(Exception)
@@ -107,7 +138,9 @@ def create_app(token: str | None = None) -> Flask:
         if isinstance(e, HTTPException):
             return e
         ref = g.get("op", "")
-        log.error("想定外のエラー %s\n%s", request.path, traceback.format_exc(), extra={"op": ref})
+        # エラー: 動作ログにトレースバック、記録に詳しく(処理・使っていたファイル・直前の処理)
+        log.error("想定外のエラー %s %s: %s", request.path, type(e).__name__, e, exc_info=e)
+        g.op_message = f"{type(e).__name__}: {e}"
         msg = f"処理中にエラーが起きました(エラー番号 {ref})。{e}"
         if request.path.startswith("/api/"):
             return jsonify({"error": {"code": "unexpected", "message": msg}}), 500

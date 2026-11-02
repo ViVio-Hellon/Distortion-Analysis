@@ -8,9 +8,11 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import time
 import sqlite3
 from typing import Any, Optional
 
+from . import logging_utils
 from . import config, db, settings
 from . import shikake as sk
 from .sheet_model import VbaRuntimeError
@@ -144,7 +146,12 @@ def import_list(kind: str, now: Optional[dt.datetime] = None) -> dict[str, Any]:
     doc = {"source": loaded.source, "path": loaded.path, "file_time": loaded.file_time,
            "imported_at": now.isoformat(timespec="seconds"), "headers": loaded.headers, "rows": loaded.rows,
            "notes": loaded.notes, "error": ""}
+    t0 = time.monotonic()
     db.write(lambda conn: _store(conn, kind, doc))
+    logging_utils.data_saved(f"DB {config.db_path()}({NAMES[kind]})", len(loaded.rows), time.monotonic() - t0, "仕掛データ")
+    for note in loaded.notes:
+        if "読めません" in note:          # オンラインに届かずテキストなどで続けた(警告: 処理は続ける)
+            logging_utils.get_logger("仕掛データ").warning("取り込みの注意(続けました): %s", note)
     return summary(kind, doc)
 
 

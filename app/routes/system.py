@@ -63,6 +63,13 @@ def alive():
     return jsonify(out)
 
 
+def _call_stop(stop, reason: str) -> None:
+    try:
+        stop(reason)
+    except TypeError:                   # 理由を受け取らない止め方(テストなど)
+        stop()
+
+
 @bp.post("/api/shutdown")
 def shutdown():
     """「終了」ボタン・古い版の入れ替え。応答を返してから止める。
@@ -83,5 +90,6 @@ def shutdown():
     if stop is None:                    # start_app を通さずに立てたとき
         def stop() -> None:
             os._exit(0)
-    threading.Timer(SHUTDOWN_DELAY_SEC, stop).start()
+    reason = "古い版の入れ替え・stop.bat" if request.headers.get("X-Screen-Id") is None else "画面の「終了」"
+    threading.Timer(SHUTDOWN_DELAY_SEC, lambda: _call_stop(stop, reason)).start()
     return jsonify({"ok": True, "stopped": True})

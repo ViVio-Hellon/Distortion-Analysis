@@ -81,6 +81,6 @@ def db_path() -> str:
 
 
 def log_dir() -> str:
-    d = os.path.join(data_dir(), "logs")
-    os.makedirs(d, exist_ok=True)
-    return d
+    """ログを書く場所(出力パスの設定・届かないときの戻り先を含めた決め方は logging_utils.log_dir)。"""
+    from . import logging_utils
+    return logging_utils.log_dir()
