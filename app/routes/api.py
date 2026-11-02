@@ -425,9 +425,16 @@ def zeropoint():
 # ---------------------------------------------------------------------------
 
 
+def _log_state() -> dict:
+    """ログをいまどこに書いているか(出力パスに届かなければ、その理由)。"""
+    from inspection_tool import logging_utils, log_names
+    return {"dir": logging_utils.log_dir(), "local": logging_utils.local_dir(), "why": logging_utils.fallback_why,
+            "files": [log_names.day_log(dt.date.today()), log_names.record_log(dt.date.today())]}
+
+
 @bp.get("/api/settings")
 def settings_get():
-    return jsonify({"fields": settings.describe(), "data_dir": settings.config.data_dir()})
+    return jsonify({"fields": settings.describe(), "data_dir": settings.config.data_dir(), "log": _log_state()})
 
 
 @bp.post("/api/settings")
@@ -436,7 +443,11 @@ def settings_save():
         settings.save(body().get("values") or {})
     except settings.SettingsError as e:
         raise ApiError(str(e), 400, "bad_value")
-    return jsonify({"fields": settings.describe(), "message": "設定を保存しました"})
+    log = _log_state()
+    msg = "設定を保存しました"
+    if log["why"]:
+        msg += "。ログの出力パスに書けないので、この端末に書きます"
+    return jsonify({"fields": settings.describe(), "message": msg, "log": log})
 
 
 @bp.post("/api/import/workbook")

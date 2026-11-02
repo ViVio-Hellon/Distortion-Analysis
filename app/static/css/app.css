@@ -310,3 +310,6 @@ input.cv{width:64px}
 input.cv.t{width:44px}
 input.cv.s{width:34px}
 table.calrec td.jc{min-width:46px;width:46px}
+.logstate{margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--ok-bg);font-size:13px}
+.logstate code{font-family:var(--f-num);font-size:12.5px;word-break:break-all}
+.logstate.bad{background:var(--warn-bg)}

@@ -172,6 +172,26 @@ class 画面からの要求(WebBase):
         self.assertTrue(rec["message"])
         self.assertIn("WARNING", [ln for ln in _read(lu.day_log_path()).splitlines() if "断り(処理を中断しました)" in ln][-1])
 
+    def test_設定画面でログの出力パスを決め_いまの書き込み先が分かる(self):
+        base = tempfile.mkdtemp()
+        j = self.get("/api/settings").get_json()
+        self.assertIn("log_output_dir", [f["key"] for f in j["fields"] if f["group"] == "ログ"])
+        self.assertEqual(j["log"]["dir"], lu.local_dir())
+        try:
+            j = self.post("/api/settings", {"values": {"log_output_dir": base}}).get_json()
+            self.assertEqual(j["log"]["dir"], os.path.join(base, "aimtool"))
+            self.assertEqual(j["log"]["why"], "")
+            self.assertTrue(os.path.isfile(os.path.join(base, "aimtool", log_names.day_log(dt.date.today()))))
+            bad = os.path.join(base, "f")
+            open(bad, "w").close()
+            j = self.post("/api/settings", {"values": {"log_output_dir": bad}}).get_json()
+            self.assertEqual(j["log"]["dir"], lu.local_dir())
+            self.assertIn("書けない", j["log"]["why"])
+            self.assertIn("この端末に書きます", j["message"])
+        finally:
+            self.post("/api/settings", {"values": {"log_output_dir": ""}})
+            lu.forget_dir()
+
     def test_心拍は書かない(self):
         before = _read(lu.day_log_path()).count("/api/alive")
         self.c.post("/api/alive", json={}, headers={"Host": "127.0.0.1"}).close()

@@ -2,6 +2,7 @@
 import { api, busy, el, toast, toastError } from "../app.js";
 
 let fields = [];
+let logState = null;
 
 function inputFor(f) {
   const v = f.value;
@@ -29,8 +30,18 @@ function render() {
     el("section", { class: "panel" }, el("h2", {}, g),
       ...list.map((f) => el("label", { class: "field", style: "margin-bottom:10px" },
         el("span", {}, el("b", { style: "color:var(--ink)" }, f.label), f.is_default ? el("span", { class: "small" }, "(既定値)") : ""),
-        inputFor(f), el("span", { class: "small" }, f.help))),
+        inputFor(f), el("span", { class: "small" }, f.help),
+        f.key === "log_output_dir" ? logBox() : "")),
       g.startsWith("仕掛データ") ? probeBox() : "")));
+}
+
+function logBox() {
+  // いまの書き込み先(保存した設定で)。出力パスに届かなければ、その理由
+  if (!logState) return "";
+  return el("div", { class: "logstate" + (logState.why ? " bad" : "") },
+    el("div", {}, el("b", {}, "いまの書き込み先: "), el("code", {}, logState.dir)),
+    el("div", { class: "small muted" }, `ファイル: ${logState.files.join(" / ")}`),
+    logState.why ? el("div", { class: "small" }, logState.why) : "");
 }
 
 function probeBox() {
@@ -51,7 +62,7 @@ async function probe() {
 
 async function load() {
   const r = await api("/api/settings");
-  fields = r.fields;
+  fields = r.fields; logState = r.log;
   document.getElementById("dataDir").textContent = r.data_dir;
   render();
 }
@@ -65,7 +76,7 @@ async function save() {
     if (["dirs", "list"].includes(f.kind) && raw.trim() === "") values[f.key] = f.default;
   });
   const r = await api("/api/settings", { method: "POST", body: { values } });
-  fields = r.fields; render(); toast(r.message, "ok");
+  fields = r.fields; logState = r.log || logState; render(); toast(r.message, r.log && r.log.why ? "warn" : "ok");
 }
 
 // フォルダ・ファイルの参照(サーバーの PC のフォルダを見る)

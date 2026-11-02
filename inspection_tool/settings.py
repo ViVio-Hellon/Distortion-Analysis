@@ -66,9 +66,10 @@ FIELDS: list[dict[str, Any]] = [
      "label": "校正記録の保存先", "help": "月ごとに <フォルダ>\\yyyy.mm\\yyyymm校正記録.xlsx を保存(1行に1か所)", "kind": "dirs"},
     {"key": "excel_output_dir", "default": r"C:\AIM出力", "group": "出力先",
      "label": "帳票・日報などのExcel保存先", "help": "「Excelで保存」を押したときの保存先。<フォルダ>\\<種類>\\ に保存", "kind": "dir"},
-    {"key": "log_output_dir", "default": "", "group": "出力先",
-     "label": "ログの出力パス", "help": "<出力パス>\\aimtool\\ にこの端末のログ(aimtool_<PC>_<日付>.log・aimtool_記録_<PC>_<日付>.jsonl)を書く。"
-     "空・届かないときはこの端末の <データフォルダ>\\logs\\aimtool\\", "kind": "dir"},
+    {"key": "log_output_dir", "default": "", "group": "ログ",
+     "label": "ログの出力パス", "help": "ここで決めたフォルダの中に aimtool フォルダを作り、この端末のログ"
+     "(aimtool_<PC>_<日付>.log・aimtool_記録_<PC>_<日付>.jsonl)を書きます(出力パスの直下には置きません)。"
+     "空のとき・届かないときは、この端末の <データフォルダ>\\logs\\aimtool\\ に書きます", "kind": "dir"},
     # --- 判定・業務の決まり ---
     {"key": "high_precision_codes", "default": ["H162", "H191", "H241", "H242"], "group": "判定・業務の決まり",
      "label": "高精度とみなす用途コード", "help": "帳票の判定語を 高精度/中精度/廃棄 にする用途コード", "kind": "list"},
