@@ -8,6 +8,12 @@
 {% block head %}{% endblock %}
 </head>
 <body>
+<style>#jsfail{visibility:hidden;animation:jsfailShow 0s linear 2.5s forwards}@keyframes jsfailShow{to{visibility:visible}}</style>
+<div id="jsfail" style="background:#b3261e;color:#fff;padding:10px 16px;font-size:15px;line-height:1.6">
+  画面の部品(JavaScript)が動いていません。このままでは操作できません。<br>
+  <span style="font-size:13px">数秒たってもこの帯が消えないときは、ツールを終了して起動し直してください。直らないときは
+  <a href="/diag" style="color:#fff;text-decoration:underline">診断ページ</a>を開き、表示された内容を知らせてください。</span>
+</div>
 <header class="ribbon">
   <div class="brand">{{ app_name }} <span class="ver">VER{{ version }}</span></div>
   <nav class="tools" aria-label="管理">

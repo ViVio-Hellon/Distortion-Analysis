@@ -46,7 +46,24 @@ class Presence:
         self.lock = threading.Lock()
 
 
+# 画面の部品のファイルの種類。**PC の設定(Windows のレジストリ)に任せない。**
+# レジストリで .js が「text/plain」になっている PC があり、Python はそれに従って返すため、
+# ブラウザが「JavaScript ではない」として画面の部品を読まず、何もできない空の画面になった(NLM-PC3)。
+STATIC_TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
+                ".svg": "image/svg+xml", ".html": "text/html", ".png": "image/png", ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg", ".bmp": "image/bmp", ".ico": "image/x-icon", ".woff2": "font/woff2",
+                ".wasm": "application/wasm"}
+
+
+def fix_mimetypes() -> None:
+    import mimetypes
+    mimetypes.init()
+    for ext, typ in STATIC_TYPES.items():
+        mimetypes.add_type(typ, ext)
+
+
 def create_app(token: str | None = None) -> Flask:
+    fix_mimetypes()
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["TOKEN"] = token or secrets.token_urlsafe(32)
     app.config["VERSION"] = config.version()
@@ -116,6 +133,12 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.after_request
     def _after(resp: Any) -> Any:
+        if request.path.startswith("/static/"):
+            # 念のため、拡張子で種類を決め直す(PC の設定が後から変わっても部品が読める)
+            import os.path
+            typ = STATIC_TYPES.get(os.path.splitext(request.path)[1].lower())
+            if typ and resp.status_code == 200:
+                resp.headers["Content-Type"] = typ + ("; charset=utf-8" if typ.startswith("text/") else "")
         if request.path == "/api/plate/image" and resp.status_code in (200, 304):
             pass    # 画像検査の画像はブラウザに置いてよい(URL に更新時刻が入る)
         elif request.path.startswith(("/api/", "/report/")):

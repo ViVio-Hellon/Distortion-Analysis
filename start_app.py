@@ -42,7 +42,26 @@ def check() -> list[str]:
         os.remove(test)
     except OSError as e:
         problems.append(f"データフォルダに書き込めません: {e}")
+    if not problems:
+        problems += static_problems()
     return problems
+
+
+def static_problems(app=None) -> list[str]:
+    """画面の部品(JavaScript)を、ブラウザが読める種類で返せるか(PC のレジストリに左右されないか)。"""
+    try:
+        if app is None:
+            from app import create_app
+            app = create_app()
+        with app.test_client() as c:
+            r = c.get("/static/js/app.js", headers={"Host": "127.0.0.1"})
+            typ, code = r.headers.get("Content-Type", ""), r.status_code
+            r.close()
+        if code != 200 or "javascript" not in typ:
+            return [f"画面の部品を正しい種類で返せません(/static/js/app.js → {code} {typ})"]
+    except Exception as e:  # noqa: BLE001 - 確かめられないことは知らせる
+        return [f"画面の部品を確かめられません: {e}"]
+    return []
 
 
 EXIT_WAIT_SEC = 6.0          # 停止を頼んでから待ち受けが終わるのを待つ上限。過ぎたら確実に落とす
@@ -149,6 +168,17 @@ def _log_start(srv, info: dict) -> None:
                " ".join(f"{k}={v}" for k, v in detail.items()))
     if logging_utils.fallback_why:
         log().warning(logging_utils.fallback_why)
+    try:                                   # 画面の部品の種類(PC のレジストリで .js が text/plain の PC があった)
+        from app.routes.diag import registry_js_type
+        bad = static_problems(srv.app)
+        reg = registry_js_type()
+        if bad:
+            log().error("%s(レジストリの .js: %s)", bad[0], reg or "-")
+        else:
+            log().info("画面の部品の種類: text/javascript で返します(レジストリの .js: %s)", reg or "-")
+        detail["registry_js"] = reg
+    except Exception as e:  # noqa: BLE001
+        log().warning("画面の部品の種類を確かめられませんでした: %s", e)
     logging_utils.write_record("起動", **detail)
 
 

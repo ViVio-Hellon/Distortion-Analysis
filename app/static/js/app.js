@@ -1,4 +1,6 @@
 // 画面共通: API 呼び出し、通知、確認、ハートビート、選択中のロット・板
+// 部品が動いた。サーバが出している「部品が動いていません」の帯を消す
+document.getElementById("jsfail")?.remove();
 const T = () => window.APP.token;
 
 export class ApiError extends Error {
