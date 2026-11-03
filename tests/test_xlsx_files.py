@@ -43,6 +43,25 @@ class 表示形式(unittest.TestCase):
         self.assertIn("0.0_);[Red]\\(0.0\\)", codes)            # 旧ブックの校正記録と同じ
         self.check(path)
 
+    def test_校正記録は旧ブックの書式で(self):
+        """桁数(表示形式)・罫線・列幅・行の高さ・印刷倍率も旧ブックの校正記録シートと同じ。"""
+        s = cal.import_sheet(xlsx_io.read_sheet(VBA_XLSM, "校正記録"))
+        cal.judge(s)
+        wb = cal.to_workbook(s)
+        sh = wb.sheets[0]
+        v, st = sh.cells[(10, 3)]
+        self.assertEqual((v, st.num_fmt, st.size, st.edges[0]), (1529.3, "0.0_);[Red]\\(0.0\\)", 15.0, "thin"))
+        self.assertEqual(sh.cells[(9, 4)][1].edges[0], "dashed")
+        self.assertEqual(sh.cells[(9, 14)][1].edges[1], "double")
+        self.assertEqual(sh.cells[(9, 15)][1].num_fmt, "0.000_);[Red]\\(0.000\\)")
+        self.assertEqual((sh.col_widths[3], sh.row_heights[9], sh.scale, sh.print_area), (12.25, 45.0, 43, "$B$1:$AJ$40"))
+        path = os.path.join(tempfile.mkdtemp(), "c.xlsx")
+        wb.save(path)
+        with zipfile.ZipFile(path) as z:
+            ws = z.read("xl/worksheets/sheet1.xml").decode()
+        order = re.findall(r"<(cols|sheetData|mergeCells|printOptions|pageMargins|pageSetup)[ >]", ws)
+        self.assertEqual(order, ["cols", "sheetData", "mergeCells", "printOptions", "pageMargins", "pageSetup"])
+
     def test_HIZUMI(self):
         p = os.path.join(NAS, "117", "P001")
         j = jyouban.parse(nas_data.read_text(os.path.join(p, "JYOUBAN.csv")))

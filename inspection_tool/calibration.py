@@ -489,32 +489,45 @@ def archive(conn: sqlite3.Connection, s: CalibSheet, today: dt.date) -> None:
                  " updated_at=excluded.updated_at", (key, doc, db.now_text()))
 
 
+_XL_BORDER = {"t": "thin", "m": "medium", "d": "dashed", "o": "dotted", "h": "hair", "w": "double", "k": "thick"}
+_XL_ALIGN = {"l": "left", "c": "center", "r": "right"}
+
+
 def to_workbook(s: CalibSheet) -> xlsx_io.Workbook:
-    """校正記録シートを1枚の xlsx に(`履歴保存` の `Worksheets.Copy` 相当: 値・色・大きさ)。"""
+    """校正記録シートを1枚の xlsx に(`履歴保存` の `Worksheets.Copy` 相当)。
+
+    旧ブックの校正記録シートと同じ書式(列幅・行の高さ・字・罫線・塗り・表示形式=桁数・結合・
+    印刷範囲 B1:AJ40・A4 縦 43%・横は中央)で書く。値と判定の色・大きさは校正記録から(印刷と同じ紙面)。
+    """
+    ws = print_sheet(s)
     wb = xlsx_io.Workbook()
     sh = wb.add_sheet("校正記録")
-    values = dict(s.values)
-    sets = baselines(s)
-    for i, b in enumerate(sets[1:], start=1):
-        if FIRST_ROW <= 8 + int(b["from"]) <= LAST_ROW:
-            values[f"B{8 + int(b['from'])}"] = f"{b['from']}日{mark(i)}"
-    for (r, c), v in history_cells(s).items():
-        values[_ref(r, c)] = v
-    for ref, v in values.items():
-        r, c = xlsx_io.split_ref(ref)
-        st = s.styles.get(ref, {})
-        fmt = ""
-        if 9 <= r <= 39 and 3 <= c <= 13:
-            fmt = FMT_TOUCH
-        elif 9 <= r <= 39 and 15 <= c <= 21:
-            fmt = FMT_LASER
-        sh.set(r, c, v, xlsx_io.Style(color=st.get("color", ""), size=float(st.get("size", 11)),
-                                      num_fmt=fmt if isinstance(v, (int, float)) else "",
-                                      align="center" if v == "○" else ""))
-    for ref in ["C7:N7", "O7:W7", "C8:D8", "E8:F8", "G8:H8", "I8:J8", "K8:L8", "M8:N8",
-                "O8:P8", "Q8:R8", "S8:T8", "U8:V8"]:
-        sh.merges.append(ref)
-    sh.landscape = True
+    keys = set(ws.values) | {k for k, f in ws.fmt.items() if f}
+    for (r, c) in sorted(keys):
+        if r > 60 or c > 40:
+            continue
+        st = ws.effective(r, c)
+        bd = st.get("bd") or ["", "", "", ""]
+        v = ws.get(r, c)
+        sh.set(r, c, v, xlsx_io.Style(
+            bold=bool(st.get("b")), size=float(st.get("sz", 11)), color=st.get("fc", ""), fill=st.get("bg", ""),
+            align=_XL_ALIGN.get(st.get("al", ""), ""), valign={"t": "top", "c": "center"}.get(st.get("va", ""), ""),
+            wrap=bool(st.get("w")), font=st.get("fn") or "游ゴシック", underline=bool(st.get("u")),
+            edges=tuple(_XL_BORDER.get(w, "") for w in (bd[0], bd[2], bd[1], bd[3])),
+            num_fmt=str(st.get("nf") or "") if isinstance(v, (int, float)) and not isinstance(v, bool) else ""))
+    for c in range(1, 37):
+        sh.col_widths[c] = float(ws.col_widths.get(c, ws.default_col_width))
+    sh.row_heights = {r: float(h) for r, h in ws.row_heights.items() if r <= 40}
+    sh.merges = [f"{xlsx_io.col_letter(c1)}{r1}:{xlsx_io.col_letter(c2)}{r2}" for r1, c1, r2, c2 in ws.merges]
+    page = ws.page
+    r1, c1, r2, c2 = page["print_area"]
+    sh.print_area = f"${xlsx_io.col_letter(c1)}${r1}:${xlsx_io.col_letter(c2)}${r2}"
+    sh.landscape = bool(page.get("landscape"))
+    sh.fit_one_page = False
+    sh.scale = int(page.get("zoom", 100))
+    sh.center_h = bool(page.get("center_h"))
+    ml, mr, mt, mb, mh, mf = (list(page.get("margins_in") or []) + [0.0] * 6)[:6]
+    sh.margins = {"left": ml, "right": mr, "top": mt, "bottom": mb, "header": mh, "footer": mf}
     return wb
 
 

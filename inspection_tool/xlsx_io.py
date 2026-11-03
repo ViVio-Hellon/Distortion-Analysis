@@ -63,8 +63,9 @@ class Style:
     wrap: bool = False
     font: str = "Meiryo UI"
     underline: bool = False
-    edges: tuple = ()        # (左, 右, 上, 下) それぞれ "" / "thin" / "medium"
+    edges: tuple = ()        # (左, 右, 上, 下) それぞれ "" / "thin" / "medium" / "dashed" / "dotted" / "double" / "hair"
     diag_up: bool = False    # 右上がりの斜線
+    valign: str = ""         # "center" / "top"(空なら中央)
 
 
 @dataclass
@@ -80,6 +81,9 @@ class Sheet:
     header_right: str = ""
     hidden_cols: set = field(default_factory=set)
     margins: Optional[dict] = None   # inch: left right top bottom header footer
+    row_heights: dict[int, float] = field(default_factory=dict)   # 行 → 高さ(pt)
+    scale: int = 0                   # 印刷の倍率(%)。fit_one_page=False のとき
+    center_h: bool = False           # 印刷で横は中央
 
     def set(self, r: int, c: int, value: Any, style: Optional[Style] = None) -> None:
         self.cells[(r, c)] = (value, style or Style())
@@ -153,7 +157,11 @@ class Workbook:
                     + (' customWidth="1"' if c in sh.col_widths else "")
                     + (' hidden="1"' if c in sh.hidden_cols else "") + "/>" for c in col_keys
                 ) + "</cols>"
-            body = "".join(f'<row r="{r}">{"".join(cs)}</row>' for r, cs in sorted(rows.items()))
+            for r in sh.row_heights:
+                rows.setdefault(r, [])
+            body = "".join(
+                f'<row r="{r}"' + (f' ht="{sh.row_heights[r]}" customHeight="1"' if r in sh.row_heights else "")
+                + f'>{"".join(cs)}</row>' for r, cs in sorted(rows.items()))
             merges = ""
             if sh.merges:
                 merges = f'<mergeCells count="{len(sh.merges)}">' + "".join(
@@ -162,9 +170,11 @@ class Workbook:
             orient = "landscape" if sh.landscape else "portrait"
             m = {"left": 0.25, "right": 0.25, "top": 0.5, "bottom": 0.3, "header": 0.3, "footer": 0.3}
             m.update(sh.margins or {})
-            setup = (f'<pageMargins left="{m["left"]}" right="{m["right"]}" top="{m["top"]}" bottom="{m["bottom"]}"'
+            setup = (('<printOptions horizontalCentered="1"/>' if sh.center_h else "")
+                     + f'<pageMargins left="{m["left"]}" right="{m["right"]}" top="{m["top"]}" bottom="{m["bottom"]}"'
                      f' header="{m["header"]}" footer="{m["footer"]}"/>'
-                     f'<pageSetup paperSize="9" orientation="{orient}"'
+                     f'<pageSetup paperSize="9"' + (f' scale="{sh.scale}"' if sh.scale and not sh.fit_one_page else "")
+                     + f' orientation="{orient}"'
                      + (' fitToWidth="1" fitToHeight="1"' if sh.fit_one_page else "") + "/>")
             hf = ""
             if sh.header_left or sh.header_right:
@@ -218,9 +228,9 @@ class Workbook:
                     fills.append(fill)
                 fill_id = fills.index(fill)
             align = ""
-            if st.align or st.wrap:
+            if st.align or st.wrap or st.valign:
                 align = ('<alignment' + (f' horizontal="{st.align}"' if st.align else "")
-                         + ' vertical="center"' + (' wrapText="1"' if st.wrap else "") + "/>")
+                         + f' vertical="{st.valign or "center"}"' + (' wrapText="1"' if st.wrap else "") + "/>")
             xfs.append(
                 f'<xf numFmtId="{fmts.get(file_format_code(st.num_fmt), 0)}" fontId="{fonts.index(font)}" fillId="{fill_id}" '
                 f'borderId="{border_id(st)}" xfId="0"'
@@ -237,6 +247,7 @@ class Workbook:
             + f'<borders count="{len(borders)}">{"".join(borders)}</borders>'
             + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
             + f'<cellXfs count="{len(xfs)}">{"".join(xfs)}</cellXfs>'
+            + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             + "</styleSheet>")
 
         sst = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
