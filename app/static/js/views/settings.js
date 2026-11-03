@@ -61,7 +61,14 @@ async function probe() {
 }
 
 async function load() {
-  const r = await api("/api/settings");
+  let r;
+  try { r = await api("/api/settings"); }
+  catch (e) {
+    document.getElementById("groups").replaceChildren(el("section", { class: "panel" },
+      el("p", { class: "red" }, `設定を読めませんでした: ${e.message}`),
+      el("button", { type: "button", class: "btn", onclick: () => location.reload() }, "読み直す")));
+    return;
+  }
   fields = r.fields; logState = r.log;
   document.getElementById("dataDir").textContent = r.data_dir;
   render();

@@ -22,7 +22,7 @@ from typing import Any, Callable, Optional
 
 from . import db, settings
 from . import hyoudai as hd
-from . import report_service, shikake_service
+from . import report_service, shikake_service, workspace
 from .sheet_model import Sheet, VbaRuntimeError
 
 KIND = "hyoudai"
@@ -123,7 +123,7 @@ def _op_simple(cx: Ctx, p: dict) -> None:
 
 
 def _op_candidates(cx: Ctx, p: dict) -> None:
-    items = hd.recent_lots(settings.get("nas_data_dir"), cx.cho())
+    items = hd.recent_lots(workspace.data_dir(), cx.cho())
     if items is None:
         cx.doc.setdefault("notes", []).append("同じ板厚の直近ロットがありません(候補は前のままです)")
         return

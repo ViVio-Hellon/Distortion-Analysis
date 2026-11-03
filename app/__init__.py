@@ -125,6 +125,13 @@ def create_app(token: str | None = None) -> Flask:
         g.status = resp.status_code
         return resp
 
+    from inspection_tool.workspace import Refused
+
+    @app.errorhandler(Refused)
+    def _refused(e: Refused) -> Any:
+        # どの画面の要求でも、業務上の断り(届かない共有フォルダなど)はすぐ返す
+        return _api_error(ApiError(e.message, e.status, e.code))
+
     @app.errorhandler(ApiError)
     def _api_error(e: ApiError) -> Any:
         # 警告: 業務上できない・入力の誤り(処理はここで中断)

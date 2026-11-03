@@ -61,7 +61,7 @@ class AppServer:
         self.app = app
         self.host, self.port = host, port
         self.url = f"http://{host}:{port}/"
-        self._server = create_server(app, host=host, port=port, threads=8, ident="aim-inspection")
+        self._server = create_server(app, host=host, port=port, threads=16, ident="aim-inspection")
         self._lock = threading.Lock()
         self._stop_requested = False
         self.stop_reason = ""

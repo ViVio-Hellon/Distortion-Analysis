@@ -17,6 +17,7 @@ from typing import Any, Optional
 from . import calibration as cal
 from . import db, got_correction, hizumi, itaatsu, jyouban, nas_data, settings, zero_point
 from . import vba_compat as vc
+from .logging_utils import get_logger
 
 
 class Refused(Exception):
@@ -29,8 +30,18 @@ class Refused(Exception):
         self.code = code
 
 
+def need_reach(path: str, what: str) -> str:
+    """共有フォルダに届くかを短い時間で確かめる。届かなければすぐ断る(オフラインで待ち続けて画面が止まらないように)。"""
+    from . import reach
+    if not reach.reachable(path):
+        get_logger("workspace").warning("届きません: %s %s", what, path)
+        raise Refused(f"{what}({path})に届きません。ネットワーク(NAS)につながっているか、設定の参照先を確かめてください。",
+                      503, "unreachable")
+    return path
+
+
 def data_dir() -> str:
-    return settings.get("nas_data_dir")
+    return need_reach(settings.get("nas_data_dir"), "検査データのフォルダ")
 
 
 # ---------------------------------------------------------------------------
@@ -383,7 +394,7 @@ def calib_load(folder: str, lot: str, plate: str, test_mode: bool, today: dt.dat
         raise Refused("テスト材測定後にLoadしてください。")
     j = _read_jyouban(e, plate)
     _store_data_sheet(cal.data_cells_from_jyouban(j), "校正値Load", f"{e.label} {plate}")
-    base = settings.get("kousei_dir")
+    base = need_reach(settings.get("kousei_dir"), "校正データのフォルダ(KOUSEI)")
     kfolder = latest_kousei_folder(base, today)
     kfile = latest_file(os.path.join(base, kfolder))
     if not kfile:
@@ -574,7 +585,7 @@ def zero_point_files() -> list[str]:
 def zero_point_analyze(name: str, threshold: Any) -> dict:
     if name not in zero_point_files():
         raise Refused("ファイルを選んでください", 400, "bad_value")
-    path = os.path.join(settings.get("hizumi_hosei_dir"), name)
+    path = os.path.join(need_reach(settings.get("hizumi_hosei_dir"), "定盤ゼロ点のフォルダ"), name)
     if not os.path.isfile(path):
         raise Refused(f"ファイルが見つかりません: {path}")
     try:

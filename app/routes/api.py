@@ -464,13 +464,17 @@ def fs_list():
     """フォルダの参照(設定画面用)。フォルダ名と、指定した拡張子のファイル名だけを返す。"""
     path = arg("path")
     exts = tuple(e.lower() for e in arg("ext", "").split(",") if e)
+    from inspection_tool import reach
     if not path:
         if os.name == "nt":
             import string
-            roots = [f"{d}:\\" for d in string.ascii_uppercase if os.path.isdir(f"{d}:\\")]
+            # 切れたネットワークドライブで待ち続けないよう、時間を区切って確かめる
+            roots = [f"{d}:\\" for d in string.ascii_uppercase if reach.reachable(f"{d}:\\", timeout=1.0)]
         else:
             roots = ["/"]
         return jsonify({"path": "", "parent": "", "dirs": roots, "files": []})
+    if not reach.reachable(path):
+        raise ApiError(f"フォルダに届きません: {path}(ネットワークを確かめてください)", 503, "unreachable")
     if not os.path.isdir(path):
         raise ApiError(f"フォルダが見つかりません: {path}", 404, "not_found")
     dirs, files = [], []

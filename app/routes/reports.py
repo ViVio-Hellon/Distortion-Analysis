@@ -29,6 +29,9 @@ def excel_path(kind: str, filename: str) -> str:
     base = settings.get("excel_output_dir")
     if not base:
         raise ApiError("設定の「帳票・日報などのExcel保存先」が空です", 422, "no_output_dir")
+    from inspection_tool import reach
+    if not reach.reachable(base):
+        raise ApiError(f"Excel保存先({base})に届きません。ネットワークか設定を確かめてください。", 503, "unreachable")
     return os.path.join(base, kind, _safe(filename) + ".xlsx")
 
 

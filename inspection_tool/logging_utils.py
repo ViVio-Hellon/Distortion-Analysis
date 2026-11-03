@@ -81,7 +81,12 @@ def log_dir() -> str:
     base = _configured_base()
     folder = local_dir()
     why = ""
-    if base:
+    if base and not _reachable(base):
+        why = f"ログの出力パス {base} に届かないので、この端末({folder})に書いています"
+        base_ok = False
+    else:
+        base_ok = bool(base)
+    if base_ok:
         target = os.path.join(base, log_names.TOOL_ID)
         try:
             os.makedirs(target, exist_ok=True)
@@ -103,6 +108,14 @@ def log_dir() -> str:
         fallback_why = ""
     _dir_cache = (now, folder, base)
     return folder
+
+
+def _reachable(path: str) -> bool:
+    try:
+        from . import reach
+        return reach.reachable(path)
+    except Exception:                   # noqa: BLE001
+        return True
 
 
 def forget_dir() -> None:

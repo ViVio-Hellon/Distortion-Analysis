@@ -613,8 +613,9 @@ def find_db(cfg: DbConfig, key: str) -> Optional[str]:
     name = cfg.files.get(key, "")
     if not name:
         return None
+    from . import reach
     for d in cfg.dirs:
-        if d:
+        if d and reach.reachable(d):          # 届かないフォルダ(オフラインの共有)は見に行かない
             p = os.path.join(d, name)
             if _isfile(p):
                 return p

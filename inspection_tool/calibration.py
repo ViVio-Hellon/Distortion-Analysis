@@ -521,9 +521,13 @@ def save_files(s: CalibSheet, dirs: list[str], today: dt.date) -> list[dict]:
     """`履歴保存`: 各保存先の yyyy.mm フォルダに yyyymm校正記録.xlsx を書く(同じ月は上書き)。"""
     results = []
     wb = to_workbook(s)
+    from . import reach
     for d in dirs:
         month_dir = os.path.join(d, today.strftime("%Y.%m"))
         path = os.path.join(month_dir, today.strftime("%Y%m") + "校正記録.xlsx")
+        if not reach.reachable(d):            # 届かない保存先(オフラインの NAS)で待ち続けない
+            results.append({"path": path, "ok": False, "error": "保存先に届きません(ネットワークを確かめてください)"})
+            continue
         try:
             os.makedirs(month_dir, exist_ok=True)
             wb.save(path)
