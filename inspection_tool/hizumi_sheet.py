@@ -140,7 +140,7 @@ def to_workbook(label: str, res: Optional[HizumiResult], it: Optional[ItaatsuRes
     if res is not None:
         sh.set_ref("H2", "異常値発生場所（データ置き換え済み）", small)
         sh.merges += ["H2:AB2", "H3:AB3"]
-        sh.set_ref("G2", None, S(size=8, color="FF0000", border=True))
+        sh.set_ref("G2", None, S(size=8, color="FF0000", edges=("medium",) * 4))   # 凡例の枠(旧ブックと同じ中線)
         sh.set_ref("H3", label, small)
         for i, (k, v) in enumerate([("平均値", res.average), ("最大値", res.maximum), ("最小値", res.minimum),
                                     ("差", res.difference)]):
@@ -161,7 +161,7 @@ def to_workbook(label: str, res: Optional[HizumiResult], it: Optional[ItaatsuRes
             sh.set(5 + r, 7, res.y_axis[r], axis)
             for c, v in enumerate(row):
                 sh.set(5 + r, 8 + c, v, S(size=8, num_fmt="0_ ;[Red]-0 ", fill=color(v).lstrip("#").upper(),
-                                          border=res.anomaly[r][c]))
+                                          edges=("medium",) * 4 if res.anomaly[r][c] else ()))
         sh.set(47, 2, EXPLANATION, S(size=8, wrap=True))
         sh.merges.append("B47:AA59")
     if it is not None:
@@ -171,10 +171,12 @@ def to_workbook(label: str, res: Optional[HizumiResult], it: Optional[ItaatsuRes
                 if v is not None:
                     sh.set(23 + i, 2 + j, v, S(size=8, num_fmt="0.000_ ;[Red]-0.000 " if i >= 5 and j >= 1 else ""))
         sh.set(27, 2, "座標", small)
+    # 旧ブックの HIZUMI シートと同じ書式(列幅・行の高さ・字 游ゴシック 8・表示形式・罫線・印刷 横 1ページ)
+    from . import xlsx_sheet
+    from .hyoudai import template
+    xlsx_sheet.apply_template_to(sh, template("HIZUMI(書式)", with_page=True))
     sh.print_area = "$B$2:$AC$45"
     sh.header_left = label
-    for c in range(2, 30):
-        sh.col_widths[c] = 6 if c >= 7 else 9
     return wb
 
 

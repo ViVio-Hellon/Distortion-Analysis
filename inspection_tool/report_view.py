@@ -150,36 +150,26 @@ def print_page(doc: dict[str, Any]) -> str:
 # Excel
 # ---------------------------------------------------------------------------
 
-_XW = {"t": "thin", "m": "medium"}
 
 
 def to_workbook(doc: dict[str, Any]) -> xlsx_io.Workbook:
+    """帳票を、旧ブックの帳票シートと同じ書式(列幅・行の高さ・字 HGPｺﾞｼｯｸM・罫線・日付と時刻の表示形式・
+    印刷設定 横 1ページに合わせる)で書く。値と、帳票の操作で付けた色・太字・罫線は帳票から。"""
+    from . import xlsx_sheet
+    from .hyoudai import template
     ws = Sheet.from_doc(doc["sheet"])
+    tpl = template("帳票(書式)", with_page=True)
+    paper = xlsx_sheet.overlay(tpl, ws)
+    last = max([r for r, _c in ws.values] or [2])
+    body_h = tpl.row_heights.get(2, tpl.default_row_height)
+    for r in range(2, last + 1):                      # 旧ブックより行が多い帳票も同じ高さで
+        paper.row_heights.setdefault(r, body_h)
     wb = xlsx_io.Workbook()
     sh = wb.add_sheet("帳票")
-    keys = set(ws.values) | {k for k, f in ws.fmt.items() if f}
-    for c in ws.col_fmt:
-        keys |= {(r, c) for (r, cc) in ws.values if cc == c}
-    for (r, c) in sorted(keys):
-        st = ws.effective(r, c)
-        bd = st.get("bd") or ["", "", "", ""]
-        style = xlsx_io.Style(
-            bold=bool(st.get("b")), size=float(st.get("sz", 11)), color=st.get("fc", ""), fill=st.get("bg", ""),
-            align="center" if st.get("al") == "c" else "", wrap=(r == 1), font=st.get("font", "HGPｺﾞｼｯｸM"),
-            underline=bool(st.get("u")), diag_up=bool(st.get("dg")),
-            edges=tuple(_XW.get(w, "") for w in (bd[0], bd[2], bd[1], bd[3])),
-            num_fmt="h:mm" if isinstance(ws.get(r, c), dt.time) else "",
-        )
-        sh.set(r, c, ws.get(r, c), style)
-    sh.hidden_cols = set(ws.hidden_cols)
-    page = ws.page
-    area = page.get("print_area")
-    if area:
-        sh.print_area = f"$A$1:${xlsx_io.col_letter(area[3])}${area[2]}"
-    sh.header_left = page.get("header_left", "")
-    sh.header_right = page.get("header_right", "")
-    if page.get("margins"):
-        sh.margins = dict(page["margins"])
-    for c in range(1, 62):
-        sh.col_widths[c] = 7 if c != 8 else 18
+    xlsx_sheet.write(sh, paper, max_col=MAX_COL, default_font="HGPｺﾞｼｯｸM")
+    page = dict(tpl.page)
+    area = ws.page.get("print_area") or [1, 1, last, tpl.page["print_area"][3]]
+    xlsx_sheet.apply_page(sh, page, area=area)
+    sh.header_left = ws.page.get("header_left", "")
+    sh.header_right = ws.page.get("header_right", "")
     return wb

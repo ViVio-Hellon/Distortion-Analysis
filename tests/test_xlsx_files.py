@@ -62,6 +62,28 @@ class 表示形式(unittest.TestCase):
         order = re.findall(r"<(cols|sheetData|mergeCells|printOptions|pageMargins|pageSetup)[ >]", ws)
         self.assertEqual(order, ["cols", "sheetData", "mergeCells", "printOptions", "pageMargins", "pageSetup"])
 
+    def test_帳票とHIZUMIも旧ブックの書式で(self):
+        from inspection_tool import report_view
+        from inspection_tool.hyoudai import template
+        p = os.path.join(NAS, "117", "P001")
+        j = jyouban.parse(nas_data.read_text(os.path.join(p, "JYOUBAN.csv")))
+        sh = hizumi_sheet.to_workbook("LOT", hizumi.analyze(j, True), itaatsu.analyze(os.path.join(p, "ITAATSU.csv"))).sheets[0]
+        self.assertEqual(sh.cells[(5, 8)][1].num_fmt, "0_ ;[Red]\\-0\\ ")             # 旧ブックの歪の表示形式
+        self.assertEqual((sh.cells[(5, 8)][1].font, sh.cells[(5, 8)][1].size), ("游ゴシック", 8.0))
+        self.assertEqual(sh.cells[(2, 7)][1].edges, ("medium",) * 4)
+        self.assertEqual((sh.col_widths[2], sh.row_heights[2], sh.fit_one_page, sh.landscape), (9.75, 13.5, True, True))
+        tpl = template("帳票(書式)", with_page=True)
+        doc = {"sheet": tpl.to_doc() if hasattr(tpl, "to_doc") else {}}
+        from inspection_tool.sheet_model import Sheet
+        ws = Sheet("帳票")
+        ws.put(2, 2, __import__("datetime").datetime(2026, 11, 3, 8, 30))
+        ws.put(2, 4, "H573N50")
+        sh = report_view.to_workbook({"sheet": ws.to_doc()}).sheets[0]
+        self.assertEqual(sh.cells[(2, 2)][1].num_fmt, "m/d/yy h:mm")                     # 旧ブックの帳票の日時
+        self.assertEqual((sh.cells[(2, 4)][1].font, sh.cells[(2, 4)][1].size), ("HGPｺﾞｼｯｸM", 12.0))
+        self.assertEqual((sh.col_widths[2], sh.col_widths[8], sh.row_heights[1]), (18.125, 23.625, 30.0))
+        self.assertTrue(sh.fit_one_page and sh.landscape)
+
     def test_HIZUMI(self):
         p = os.path.join(NAS, "117", "P001")
         j = jyouban.parse(nas_data.read_text(os.path.join(p, "JYOUBAN.csv")))
