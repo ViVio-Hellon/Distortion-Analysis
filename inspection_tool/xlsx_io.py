@@ -89,6 +89,19 @@ class Sheet:
         self.set(r, c, value, style)
 
 
+# 表示形式の色の名前。画面(日本語の Excel)では [赤] と見えるが、ファイルの中は英語で書く決まり。
+# [赤] のまま書くと、Excel が開くときに「一部の内容に問題が見つかりました」と言って直そうとする
+_COLOR_NAMES = {"赤": "Red", "青": "Blue", "黒": "Black", "緑": "Green", "白": "White", "黄": "Yellow",
+                "紫": "Magenta", "水": "Cyan"}
+
+
+def file_format_code(fmt: str) -> str:
+    """ファイルに書く表示形式(日本語の色の名前を英語に直す)。"""
+    for ja, en in _COLOR_NAMES.items():
+        fmt = fmt.replace(f"[{ja}]", f"[{en}]")
+    return fmt
+
+
 class Workbook:
     def __init__(self) -> None:
         self.sheets: list[Sheet] = []
@@ -168,8 +181,8 @@ class Workbook:
         # styles.xml
         fmts: dict[str, int] = {}
         for st in styles:
-            if st.num_fmt and st.num_fmt not in fmts:
-                fmts[st.num_fmt] = 164 + len(fmts)
+            if st.num_fmt and file_format_code(st.num_fmt) not in fmts:
+                fmts[file_format_code(st.num_fmt)] = 164 + len(fmts)
         fonts, fills, borders, xfs = [], ['<fill><patternFill patternType="none"/></fill>',
                                           '<fill><patternFill patternType="gray125"/></fill>'], \
             ['<border><left/><right/><top/><bottom/><diagonal/></border>'], []
@@ -209,7 +222,7 @@ class Workbook:
                 align = ('<alignment' + (f' horizontal="{st.align}"' if st.align else "")
                          + ' vertical="center"' + (' wrapText="1"' if st.wrap else "") + "/>")
             xfs.append(
-                f'<xf numFmtId="{fmts.get(st.num_fmt, 0)}" fontId="{fonts.index(font)}" fillId="{fill_id}" '
+                f'<xf numFmtId="{fmts.get(file_format_code(st.num_fmt), 0)}" fontId="{fonts.index(font)}" fillId="{fill_id}" '
                 f'borderId="{border_id(st)}" xfId="0"'
                 + (' applyNumberFormat="1"' if st.num_fmt else "")
                 + (' applyAlignment="1">' + align + "</xf>" if align else "/>"))

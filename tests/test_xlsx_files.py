@@ -1,0 +1,63 @@
+"""「Excelで保存」のファイルを Excel が直さずに開けること(表示形式はファイル用の書き方)。
+
+日本語の Excel の画面では [赤] と見える色も、ファイルの中は [Red] と書く決まり。[赤] のまま書くと、
+開くときに「xlsx の一部の内容に問題が見つかりました。可能な限り内容を回復しますか」と出る(校正記録・HIZUMI)。
+"""
+import os
+import re
+import tempfile
+import unittest
+import zipfile
+
+from inspection_tool import calibration as cal
+from inspection_tool import hizumi, hizumi_sheet, itaatsu, jyouban, nas_data, xlsx_io
+
+from . import NAS, VBA_XLSM
+
+ALLOWED = re.compile(r"(Red|Blue|Black|Green|White|Yellow|Magenta|Cyan|Color\d+|[<>=]=?-?[\d.]+|\$[^\]]*|h+|m+|s+)", re.I)
+
+
+def format_codes(path):
+    with zipfile.ZipFile(path) as z:
+        st = z.read("xl/styles.xml").decode("utf-8")
+    return re.findall(r'formatCode="([^"]*)"', st)
+
+
+class 表示形式(unittest.TestCase):
+    def check(self, path):
+        for code in format_codes(path):
+            for token in re.findall(r"\[([^\]]*)\]", code):
+                self.assertTrue(ALLOWED.fullmatch(token), f"{os.path.basename(path)}: {code}")
+
+    def test_色の名前は英語に直す(self):
+        self.assertEqual(xlsx_io.file_format_code("0.0_);[赤](0.0)"), "0.0_);[Red](0.0)")
+        self.assertEqual(xlsx_io.file_format_code("[青]0;[黒]-0"), "[Blue]0;[Black]-0")
+
+    def test_校正記録(self):
+        s = cal.import_sheet(xlsx_io.read_sheet(VBA_XLSM, "校正記録"))
+        cal.judge(s)
+        cal.judge_1x2(s)
+        path = os.path.join(tempfile.mkdtemp(), "校正記録.xlsx")
+        cal.to_workbook(s).save(path)
+        codes = format_codes(path)
+        self.assertIn("0.0_);[Red]\\(0.0\\)", codes)            # 旧ブックの校正記録と同じ
+        self.check(path)
+
+    def test_HIZUMI(self):
+        p = os.path.join(NAS, "117", "P001")
+        j = jyouban.parse(nas_data.read_text(os.path.join(p, "JYOUBAN.csv")))
+        path = os.path.join(tempfile.mkdtemp(), "HIZUMI.xlsx")
+        hizumi_sheet.to_workbook("LOT", hizumi.analyze(j, True), itaatsu.analyze(os.path.join(p, "ITAATSU.csv"))).save(path)
+        self.check(path)
+
+    def test_日本語の色を渡しても_ファイルには英語(self):
+        wb = xlsx_io.Workbook()
+        sh = wb.add_sheet("試験")
+        sh.set(1, 1, -1.5, xlsx_io.Style(num_fmt="0.0;[赤]-0.0"))
+        path = os.path.join(tempfile.mkdtemp(), "t.xlsx")
+        wb.save(path)
+        self.assertEqual(format_codes(path), ["0.0;[Red]-0.0"])
+
+
+if __name__ == "__main__":
+    unittest.main()

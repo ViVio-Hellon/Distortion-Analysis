@@ -160,7 +160,7 @@ def to_workbook(label: str, res: Optional[HizumiResult], it: Optional[ItaatsuRes
         for r, row in enumerate(res.grid):
             sh.set(5 + r, 7, res.y_axis[r], axis)
             for c, v in enumerate(row):
-                sh.set(5 + r, 8 + c, v, S(size=8, num_fmt="0_ ;[赤]-0 ", fill=color(v).lstrip("#").upper(),
+                sh.set(5 + r, 8 + c, v, S(size=8, num_fmt="0_ ;[Red]-0 ", fill=color(v).lstrip("#").upper(),
                                           border=res.anomaly[r][c]))
         sh.set(47, 2, EXPLANATION, S(size=8, wrap=True))
         sh.merges.append("B47:AA59")
@@ -169,7 +169,7 @@ def to_workbook(label: str, res: Optional[HizumiResult], it: Optional[ItaatsuRes
         for i, row in enumerate(it.sheet_block()):
             for j, v in enumerate(row):
                 if v is not None:
-                    sh.set(23 + i, 2 + j, v, S(size=8, num_fmt="0.000_ ;[赤]-0.000 " if i >= 5 and j >= 1 else ""))
+                    sh.set(23 + i, 2 + j, v, S(size=8, num_fmt="0.000_ ;[Red]-0.000 " if i >= 5 and j >= 1 else ""))
         sh.set(27, 2, "座標", small)
     sh.print_area = "$B$2:$AC$45"
     sh.header_left = label
