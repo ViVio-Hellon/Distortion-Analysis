@@ -18,6 +18,7 @@ OPERATIONS = {
     "POST /api/calib/judge": "判定Only",
     "POST /api/calib/clear": "校正記録の全クリア",
     "POST /api/calib/edit": "校正記録の書き換え",
+    "POST /api/calib/blank": "校正記録を記録なし(-)に",
     "POST /api/calib/settings": "判定の基準値の保存",
     "POST /api/calib/baselines": "校正板の寸法の保存",
     "POST /api/excel/calibration": "校正記録のExcel保存",

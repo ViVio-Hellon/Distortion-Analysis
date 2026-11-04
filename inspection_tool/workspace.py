@@ -438,6 +438,25 @@ def calib_settings_info(s: "cal.CalibSheet") -> dict:
     }
 
 
+def calib_blank(version: int, day: Any, part: str) -> None:
+    """指定した日を記録なし(「-」)にする。タッチセンサーだけ・定盤レーザーだけ・両方。"""
+    try:
+        d = int(str(day).strip())
+    except ValueError:
+        raise Refused("日を選んでください", 400, "bad_day") from None
+
+    def _do(conn: sqlite3.Connection) -> None:
+        s, cur = cal.load_sheet(conn)
+        if cur != version:
+            raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
+        try:
+            cal.mark_blank(s, d, part)
+        except ValueError as e:
+            raise Refused(str(e), 400, "bad_value") from None
+        cal.store_sheet(conn, s, cur)
+    db.write(_do)
+
+
 def calib_set_baselines(version: int, items: list[dict]) -> None:
     """校正板の寸法の組を入れる(何日から使うか・人測定平均値・1*2真値・メモ)。"""
     from . import vba_compat as vc

@@ -313,3 +313,5 @@ table.calrec td.jc{min-width:46px;width:46px}
 .logstate{margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--ok-bg);font-size:13px}
 .logstate code{font-family:var(--f-num);font-size:12.5px;word-break:break-all}
 .logstate.bad{background:var(--warn-bg)}
+.blankbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;padding:6px 10px;background:var(--soft);border-radius:6px;font-size:13px}
+.blankbar select{width:70px}

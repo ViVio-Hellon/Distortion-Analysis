@@ -19,6 +19,14 @@
       <span class="grow"></span>
       <span class="cal-legend"><i class="j ok">○</i>公差内 <i class="j plus">0.12</i>上限超え <i class="j minus">-0.12</i>下限割れ</span>
     </div>
+    <div class="blankbar">
+      <b>記録なし(-)にする</b>
+      <select id="blankDay" aria-label="日"></select>
+      <button type="button" class="btn sm" data-part="touch">タッチセンサーだけ</button>
+      <button type="button" class="btn sm" data-part="laser">定盤レーザーだけ</button>
+      <button type="button" class="btn sm" data-part="both">両方</button>
+      <span class="small muted">作業の都合で校正できなかった日に「-」を入れます(判定の欄は空になります)。</span>
+    </div>
     <div class="scroll" id="records"></div>
   </section>
   <aside class="panel cal-set" id="settings"></aside>

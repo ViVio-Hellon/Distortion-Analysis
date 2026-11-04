@@ -178,6 +178,22 @@ async function edit(cells) {
   } catch (e) { toastError(e); load(); }
 }
 
+// 記録なし(-)にする: 日を選んで、タッチセンサーだけ・定盤レーザーだけ・両方
+(() => {
+  const sel = document.getElementById("blankDay");
+  const today = new Date().getDate();
+  sel.replaceChildren(...Array.from({ length: 31 }, (_, i) => el("option", { value: i + 1, selected: i + 1 === today }, `${i + 1}日`)));
+  const names = { touch: "タッチセンサー", laser: "定盤レーザー", both: "タッチセンサーと定盤レーザー" };
+  document.querySelectorAll(".blankbar [data-part]").forEach((b) => b.addEventListener("click", async (e) => {
+    const part = b.dataset.part, day = sel.value;
+    if (!(await ask(`${day}日の${names[part]}を記録なし(-)にしますか？(入っている値と判定は消えます)`))) return;
+    busy(e.currentTarget, async () => {
+      state = await api("/api/calib/blank", { method: "POST", body: { version: state.version, day, part } });
+      render(); toast(`${day}日の${names[part]}を記録なし(-)にしました`, "ok");
+    });
+  }));
+})();
+
 document.getElementById("btnLoad").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   if (!(ctx.test === "1" && ctx.folder && ctx.plate)) { toast("テスト材測定後にLoadしてください。(工程①「ロット・板」でテスト材の板を選びます)", "warn"); return; }
   const r = await api("/api/calib/load", { method: "POST", body: ctxParams(ctx) });

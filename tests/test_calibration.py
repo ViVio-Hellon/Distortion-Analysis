@@ -318,3 +318,39 @@ class 校正板の寸法の入れ直し(unittest.TestCase):
         self.assertEqual(c.post("/api/calib/baselines", json={"version": j["version"], "baselines": bad}, headers=H).status_code, 400)
         # 元に戻す(ほかのテストに影響させない)
         c.post("/api/calib/baselines", json={"version": j["version"], "baselines": sets}, headers=H)
+
+
+class 記録なし(unittest.TestCase):
+    def test_タッチセンサーだけ_定盤レーザーだけ_両方(self):
+        s = 判定の規則().base()
+        for c, v in ((3, 1529.3), (5, 1529.0), (15, 9.987), (17, 15.0)):
+            s.set(9, c, v)
+        cal.judge(s)
+        self.assertEqual((s.get(9, 4), s.get(9, 16)), ("○", "○"))
+        cal.mark_blank(s, 1, "touch")
+        self.assertEqual([s.get(9, c) for c in (3, 5, 7, 9, 11, 13)], ["-"] * 6)
+        self.assertIsNone(s.get(9, 4))
+        self.assertEqual(s.get(9, 15), 9.987, "定盤レーザーはそのまま")
+        cal.judge(s)
+        self.assertIsNone(s.get(9, 4), "「-」は判定しない")
+        self.assertEqual(s.get(9, 16), "○")
+        cal.mark_blank(s, 2, "laser")
+        self.assertEqual([s.get(10, c) for c in (15, 17, 19, 21)], ["-"] * 4)
+        self.assertIsNone(s.get(10, 3))
+        cal.mark_blank(s, 3, "both")
+        self.assertEqual((s.get(11, 3), s.get(11, 21)), ("-", "-"))
+        with self.assertRaises(ValueError):
+            cal.mark_blank(s, 32, "touch")
+        with self.assertRaises(ValueError):
+            cal.mark_blank(s, 1, "x")
+
+    def test_画面の口(self):
+        from .test_web import make_client
+        c = make_client()
+        H = {"X-Tool-Token": "test-token", "Host": "127.0.0.1"}
+        st = c.get("/api/calib", headers=H).get_json()
+        r = c.post("/api/calib/blank", json={"version": st["version"], "day": "31", "part": "laser"}, headers=H)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()["sheet"]["values"]["O39"], "-")
+        r = c.post("/api/calib/blank", json={"version": r.get_json()["version"], "day": "x", "part": "laser"}, headers=H)
+        self.assertEqual(r.status_code, 400)

@@ -260,6 +260,15 @@ def calib_settings():
     return jsonify(workspace.calib_state())
 
 
+@bp.post("/api/calib/blank")
+@refusals
+def calib_blank():
+    """指定した日を記録なし(「-」)にする(part: touch / laser / both)。"""
+    b = body()
+    workspace.calib_blank(int(b.get("version", 0)), b.get("day"), str(b.get("part", "")))
+    return jsonify(workspace.calib_state())
+
+
 @bp.post("/api/calib/baselines")
 @refusals
 def calib_baselines():
