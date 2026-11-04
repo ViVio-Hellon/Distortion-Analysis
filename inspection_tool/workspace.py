@@ -228,11 +228,20 @@ def auto_view(folder: str, lot: str, plate: str, test_mode: bool, remove_anomaly
     """
     e = resolve(folder, lot, test_mode)
     st = nas_data.plate_state(data_dir(), e, plate)
-    if st.has_jyouban and st.has_itaatsu:
-        return main_extract(folder, lot, plate, test_mode, remove_anomaly)
     label = f"LOT情報 {e.label} {plate}"
+    if st.has_jyouban and st.has_itaatsu:
+        try:
+            return main_extract(folder, lot, plate, test_mode, remove_anomaly)
+        except jyouban.JyoubanError:
+            # 歪(HIZUMI)の部分が無い JYOUBAN.csv。板厚だけ出して、画面で1回だけ知らせる
+            it = itaatsu.analyze(plate_path(e, plate, "ITAATSU.csv"))
+            return {"kind": "itaatsu", "view_only": True, "label": label, "hizumi": None, "itaatsu": it.to_dict(),
+                    "notice": "歪のデータがありません"}
     if st.has_jyouban:
-        h = hizumi.analyze(_read_jyouban(e, plate), remove_anomaly)
+        try:
+            h = hizumi.analyze(_read_jyouban(e, plate), remove_anomaly)
+        except jyouban.JyoubanError:
+            return {"kind": None, "label": label, "hizumi": None, "itaatsu": None, "notice": "歪のデータがありません"}
         return {"kind": "hizumi", "view_only": True, "label": label, "hizumi": h.to_dict(), "itaatsu": None}
     if st.has_itaatsu:
         it = itaatsu.analyze(plate_path(e, plate, "ITAATSU.csv"))

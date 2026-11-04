@@ -7,6 +7,7 @@ from typing import Any, Callable
 from flask import request
 
 from inspection_tool.hyoudai_service import HyoudaiError
+from inspection_tool.jyouban import JyoubanError
 from inspection_tool.report_service import ReportError
 from inspection_tool.shikake_service import ShikakeError
 from inspection_tool.workspace import Refused
@@ -53,4 +54,7 @@ def refusals(fn: Callable) -> Callable:
             raise ApiError(e.message, e.status, e.code)
         except (ReportError, ShikakeError, HyoudaiError) as e:
             raise ApiError(str(e), e.status, e.code)
+        except JyoubanError:
+            # JYOUBAN.csv に歪(HIZUMI)の部分が無い。想定外のエラーではないので、短く知らせる
+            raise ApiError("データがありません", 422, "no_data")
     return wrapper

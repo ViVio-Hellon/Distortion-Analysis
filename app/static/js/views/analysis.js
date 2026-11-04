@@ -21,6 +21,7 @@ async function run(kind, btn) {
     last.via = kind;
     marks = null;
     render();
+    if (last.notice) toast(last.notice, "warn");          // 歪のデータが無いなどは、短く1回だけ
     const has = !!(last.hizumi || last.itaatsu);
     document.getElementById("btnPrint").disabled = !has;
     document.getElementById("btnExcel").disabled = !has;
@@ -227,9 +228,9 @@ function tabBadges() {
   badge("tabBtnImg", "表面写真", imgs ? (imgs.total ? `${imgs.total} 枚` : "なし") : "", false);
 }
 
-function setTab(t) {
+function setTab(t, remember = true) {
   tab = t;
-  try { localStorage.setItem(TAB_KEY, t); } catch (e) { /* 保存できなくても動く */ }
+  if (remember) { try { localStorage.setItem(TAB_KEY, t); } catch (e) { /* 保存できなくても動く */ } }
   document.querySelectorAll("#anaTabs [data-tab]").forEach((b) => {
     const on = b.dataset.tab === t;
     b.classList.toggle("on", on);
@@ -458,6 +459,10 @@ async function loadImgs() {
     imgs = null;
     document.getElementById("imgInfo").textContent = e.message;
   }
+  // 写真が1枚も無い板では、表面写真のタブごと出さない(黒い背景だけになるので)
+  const none = !imgs || !imgs.total;
+  document.getElementById("tabBtnImg").hidden = none;
+  if (none && tab === "img") setTab("hizumi", false);
   tabBadges();
 }
 
