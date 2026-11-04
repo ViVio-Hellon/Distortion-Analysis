@@ -84,6 +84,8 @@ class Sheet:
     row_heights: dict[int, float] = field(default_factory=dict)   # 行 → 高さ(pt)
     scale: int = 0                   # 印刷の倍率(%)。fit_one_page=False のとき
     center_h: bool = False           # 印刷で横は中央
+    # 図形(四角と文字)。{left, top, width, height(シートの左上からの pt), text, size, bold}
+    shapes: list[dict] = field(default_factory=list)
 
     def set(self, r: int, c: int, value: Any, style: Optional[Style] = None) -> None:
         self.cells[(r, c)] = (value, style or Style())
@@ -104,6 +106,32 @@ def file_format_code(fmt: str) -> str:
     for ja, en in _COLOR_NAMES.items():
         fmt = fmt.replace(f"[{ja}]", f"[{en}]")
     return fmt
+
+
+def _drawing_xml(shapes: list[dict]) -> str:
+    """図形(四角に文字。黒い細線・白い塗り・文字は中央)。位置と大きさは pt → EMU。"""
+    emu = lambda pt: int(round(float(pt) * 12700))  # noqa: E731
+    parts = []
+    for i, sp in enumerate(shapes):
+        text = escape(str(sp.get("text", "")))
+        size = int(round(float(sp.get("size", 11)) * 100))
+        run = (f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="ja-JP" sz="{size}" b="{1 if sp.get("bold") else 0}">'
+               f'<a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="{escape(sp.get("font", "Meiryo UI"))}"/>'
+               f'<a:ea typeface="{escape(sp.get("font", "Meiryo UI"))}"/></a:rPr><a:t>{text}</a:t></a:r></a:p>'
+               if text else '<a:p><a:pPr algn="ctr"/></a:p>')
+        parts.append(
+            f'<xdr:absoluteAnchor><xdr:pos x="{emu(sp["left"])}" y="{emu(sp["top"])}"/>'
+            f'<xdr:ext cx="{emu(sp["width"])}" cy="{emu(sp["height"])}"/>'
+            f'<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{i + 2}" name="{escape(sp.get("name", f"図形 {i + 1}"))}"/>'
+            '<xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm>'
+            f'<a:off x="{emu(sp["left"])}" y="{emu(sp["top"])}"/><a:ext cx="{emu(sp["width"])}" cy="{emu(sp["height"])}"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
+            f'<a:ln w="{int(float(sp.get("line", 1.5)) * 12700)}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></xdr:spPr>'
+            '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip" rtlCol="0" anchor="ctr"/><a:lstStyle/>'
+            f'{run}</xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>')
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + "".join(parts) + "</xdr:wsDr>")
 
 
 class Workbook:
@@ -186,7 +214,8 @@ class Workbook:
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
                 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                f"{fit}{cols}<sheetData>{body}</sheetData>{merges}{setup}{hf}</worksheet>")
+                f"{fit}{cols}<sheetData>{body}</sheetData>{merges}{setup}{hf}"
+                + ('<drawing r:id="rId1"/>' if sh.shapes else "") + "</worksheet>")
 
         # styles.xml
         fmts: dict[str, int] = {}
@@ -281,7 +310,9 @@ class Workbook:
                          + "".join(f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(n))
                          + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
                          '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
-                         "</Types>")
+                         + "".join(f'<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
+                                   for i, s in enumerate(self.sheets) if s.shapes)
+                         + "</Types>")
         rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                 '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
@@ -296,6 +327,14 @@ class Workbook:
             z.writestr("xl/sharedStrings.xml", sst)
             for i, x in enumerate(sheet_xml):
                 z.writestr(f"xl/worksheets/sheet{i + 1}.xml", x)
+            for i, s in enumerate(self.sheets):
+                if s.shapes:
+                    z.writestr(f"xl/worksheets/_rels/sheet{i + 1}.xml.rels",
+                               '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                               f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing{i + 1}.xml"/>'
+                               "</Relationships>")
+                    z.writestr(f"xl/drawings/drawing{i + 1}.xml", _drawing_xml(s.shapes))
         return buf.getvalue()
 
     def save(self, path: str) -> None:

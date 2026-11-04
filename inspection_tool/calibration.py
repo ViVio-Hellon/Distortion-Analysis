@@ -571,11 +571,34 @@ def history_cells(s: CalibSheet) -> dict[tuple[int, int], Any]:
     return out
 
 
+STAMPS = ("課長", "組長")
+
+
+def stamp_shapes(ws: "Sheet") -> list[dict]:
+    """右上の押印欄(課長・組長)。セルを広げると書式が崩れるので図形で置く(T〜W 列の上、1〜5 行)。"""
+    from .hyoudai_view import col_pt, row_pt
+    left = sum(col_pt(ws, c) for c in range(1, 20))
+    width = sum(col_pt(ws, c) for c in range(20, 24))
+    top = 4.0
+    height = sum(row_pt(ws, r) for r in range(1, 6)) - 8
+    head = 30.0
+    w = width / len(STAMPS)
+    out = []
+    for i, name in enumerate(STAMPS):
+        x = left + i * w
+        common = {"type": "rect", "left": x, "width": w, "line": 1.5, "line_color": "000000", "fill": "FFFFFF",
+                  "font": "Meiryo UI", "color": "000000", "align": "c", "anchor": "m", "rotation": 0}
+        out.append(dict(common, top=top, height=head, text=name, size=18, name=f"{name}の見出し"))
+        out.append(dict(common, top=top + head, height=height - head, text="", size=11, name=f"{name}の印"))
+    return out
+
+
 def print_sheet(s: CalibSheet) -> "Sheet":
     """印刷用: 旧ブックの校正記録シートの書式(列幅・行の高さ・字・罫線・塗り・表示形式・印刷範囲 B1:AJ40・
     A4 縦 43%)の雛形に、校正記録の値と判定の色・大きさを重ねる。"""
     from .hyoudai import template
     ws = template("校正記録", with_page=True)
+    ws.shapes = list(ws.shapes) + stamp_shapes(ws)
     for ref, v in s.values.items():
         r, c = xlsx_io.split_ref(ref)
         ws.put(r, c, v)

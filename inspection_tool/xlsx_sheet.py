@@ -73,6 +73,7 @@ def write(sh: xlsx_io.Sheet, ws: Sheet, *, rows: Optional[Iterable[int]] = None,
     sh.row_heights = {r: float(h) for r, h in ws.row_heights.items() if allowed is None or r in allowed}
     sh.merges = [f"{xlsx_io.col_letter(c1)}{r1}:{xlsx_io.col_letter(c2)}{r2}" for r1, c1, r2, c2 in ws.merges]
     sh.hidden_cols = set(getattr(ws, "hidden_cols", set()))
+    sh.shapes = [dict(s) for s in ws.shapes if s.get("type") == "rect"]     # 四角の図形(押印欄など)
 
 
 def apply_page(sh: xlsx_io.Sheet, page: dict[str, Any], *, area: Optional[list[int]] = None) -> None:

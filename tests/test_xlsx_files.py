@@ -102,3 +102,26 @@ class 表示形式(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class 押印欄(unittest.TestCase):
+    def test_校正記録の右上に課長と組長の欄(self):
+        s = cal.import_sheet(xlsx_io.read_sheet(VBA_XLSM, "校正記録"))
+        ws = cal.print_sheet(s)
+        names = [sp["text"] for sp in ws.shapes if sp.get("text")]
+        self.assertEqual(names, ["課長", "組長"])
+        path = os.path.join(tempfile.mkdtemp(), "c.xlsx")
+        cal.to_workbook(s).save(path)
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            d = z.read("xl/drawings/drawing1.xml").decode("utf-8")
+            ws_xml = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            ct = z.read("[Content_Types].xml").decode("utf-8")
+        self.assertIn("xl/worksheets/_rels/sheet1.xml.rels", names)
+        self.assertIn("課長", d)
+        self.assertIn("組長", d)
+        self.assertEqual(d.count("<xdr:sp "), 4)                       # 見出し2つ・印の欄2つ
+        self.assertTrue(ws_xml.endswith('<drawing r:id="rId1"/></worksheet>'))
+        self.assertIn("/xl/drawings/drawing1.xml", ct)
+        import xml.etree.ElementTree as ET
+        ET.fromstring(d)
