@@ -201,13 +201,13 @@ async function edit(cells) {
 document.getElementById("btnLoad").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   if (!(ctx.test === "1" && ctx.folder && ctx.plate)) { toast("テスト材測定後にLoadしてください。(工程①「ロット・板」でテスト材の板を選びます)", "warn"); return; }
   const r = await api("/api/calib/load", { method: "POST", body: ctxParams(ctx) });
-  state = r; render(); toast(r.message || "出力OK", "ok");
+  state = r; render(); toast(r.row ? `${r.row - 8}日の行に数値をセットしました。不要な所は「-」にしてから判定Only → 校正値Save` : (r.message || "出力OK"), "ok");
 }));
 document.getElementById("btnSave").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   const r = await api("/api/calib/save", { method: "POST", body: { version: state.version } });
   state = r; render();
   const ng = (r.files || []).filter((f) => !f.ok);
-  toast([r.row ? `${r.row - 8}日の行に転記しました。` : "", r.note || "", ...(r.files || []).map((f) => `${f.ok ? "保存" : "保存できません"}: ${f.path}${f.ok ? "" : `(${f.error})`}`)].filter(Boolean).join("\n"), ng.length ? "warn" : "ok");
+  toast([...(r.files || []).map((f) => `${f.ok ? "保存" : "保存できません"}: ${f.path}${f.ok ? "" : `(${f.error})`}`)].filter(Boolean).join("\n"), ng.length ? "warn" : "ok");
 }));
 document.getElementById("btnJudge").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   state = await api("/api/calib/judge", { method: "POST", body: { version: state.version } }); render(); toast("判定しました", "ok");

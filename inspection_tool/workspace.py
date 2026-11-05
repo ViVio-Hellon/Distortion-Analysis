@@ -412,8 +412,17 @@ def calib_load(folder: str, lot: str, plate: str, test_mode: bool, today: dt.dat
         raise Refused("ファイルが開いています")
     cells = read_kousei_cells(kfile, kfolder)
     obj = {"cells": cells, "file": kfile, "folder": kfolder, "at": db.now_text()}
-    db.write(lambda conn: _set_meta_json(conn, META_KOUSEI, obj))
-    return {"message": "出力OK", "file": kfile}
+    data_cells = cal.data_cells_from_jyouban(j)
+    out: dict[str, Any] = {"message": "出力OK", "file": kfile, "row": None}
+
+    def _do(conn: sqlite3.Connection) -> None:
+        _set_meta_json(conn, META_KOUSEI, obj)
+        s, cur = cal.load_sheet(conn)
+        out["row"] = cal.transfer(s, cal.LoadedData(data_cells, cells))   # 数値を日付の行にセット
+        if out["row"] is not None:
+            cal.store_sheet(conn, s, cur)
+    db.write(_do)
+    return out
 
 
 def calib_state() -> dict:
@@ -535,31 +544,19 @@ def calib_set_settings(version: int, values: dict[str, Any]) -> None:
 
 
 def calib_save(version: int, today: dt.date) -> dict:
-    """「校正値Save」(CommandButton29): 転記 → 判定 → 1*2 判定 → 履歴保存。"""
-    info = data_sheet_info()
-    data = info["data"] or {}
-    kousei = info["kousei"]
+    """「校正値Save」: 保存だけ(数値のセットは校正値Load、判定は判定Only)。"""
     results: dict[str, Any] = {"row": None, "files": []}
 
     def _do(conn: sqlite3.Connection) -> cal.CalibSheet:
         s, cur = cal.load_sheet(conn)
         if cur != version:
             raise Refused("ほかの画面で校正記録が変わりました。読み直してからやり直してください。", 409, "conflict")
-        if kousei is not None and data.get("cells") is not None:
-            results["row"] = cal.transfer(s, cal.LoadedData(data["cells"], kousei["cells"]))
-        try:
-            cal.judge(s)
-        except cal.CalibSettingMissing as e:
-            raise Refused(str(e)) from None
-        cal.judge_1x2(s)
         cal.store_sheet(conn, s, cur)
         cal.archive(conn, s, today)
         return s
 
     s = db.write(_do)
     results["files"] = cal.save_files(s, settings.get("calib_output_dirs"), today)
-    if kousei is None:
-        results["note"] = "校正値Loadが済んでいないため、転記はせず判定と保存だけ行いました。"
     return results
 
 

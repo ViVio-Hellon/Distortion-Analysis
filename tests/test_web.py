@@ -198,11 +198,14 @@ class 校正記録(WebBase):
         r = self.post("/api/calib/load", TEST_LOT)
         self.assertEqual(r.status_code, 200, r.get_json())
         st = r.get_json()
-        r = self.post("/api/calib/save", {"version": st["version"]}).get_json()
-        self.assertEqual(r["row"], 9)
-        v = r["sheet"]["values"]
+        self.assertEqual(st["row"], 9)             # Load で日付の行に数値がセットされる
+        v = st["sheet"]["values"]
         self.assertEqual(v["C9"], 1528.5)          # 標準板の HABA 1行目(巾1)
         self.assertEqual(v["O9"], 10.021)          # 北10 = KouseiData B4
+        st = self.post("/api/calib/judge", {"version": st["version"]}).get_json()
+        r = self.post("/api/calib/save", {"version": st["version"]}).get_json()
+        self.assertEqual(r["sheet"]["values"]["C9"], 1528.5)   # Save は保存だけ(行は増えない)
+        self.assertNotIn("C10", r["sheet"]["values"])
         self.assertTrue(all(f["ok"] for f in r["files"]))
         self.assertTrue(os.path.isfile(r["files"][0]["path"]))
         # 古い版での書き込みは断る
