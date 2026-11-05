@@ -184,12 +184,16 @@ async function edit(cells) {
   const today = new Date().getDate();
   sel.replaceChildren(...Array.from({ length: 31 }, (_, i) => el("option", { value: i + 1, selected: i + 1 === today }, `${i + 1}日`)));
   const names = { touch: "タッチセンサー", laser: "定盤レーザー", both: "タッチセンサーと定盤レーザー" };
+  const question = (part, day) => (part === "clear"
+    ? `${day}日の記録(温度・測定値・判定)をすべて消しますか？\n消した日が最後の記録なら、次の校正値Saveはまたこの日に入ります。`
+    : `${day}日の${names[part]}を記録なし(-)にしますか？(入っている値と判定は消えます)`);
+  const done = (part, day) => (part === "clear" ? `${day}日の記録を消しました` : `${day}日の${names[part]}を記録なし(-)にしました`);
   document.querySelectorAll(".blankbar [data-part]").forEach((b) => b.addEventListener("click", async (e) => {
     const part = b.dataset.part, day = sel.value;
-    if (!(await ask(`${day}日の${names[part]}を記録なし(-)にしますか？(入っている値と判定は消えます)`))) return;
+    if (!(await ask(question(part, day)))) return;
     busy(e.currentTarget, async () => {
       state = await api("/api/calib/blank", { method: "POST", body: { version: state.version, day, part } });
-      render(); toast(`${day}日の${names[part]}を記録なし(-)にしました`, "ok");
+      render(); toast(done(part, day), "ok");
     });
   }));
 })();

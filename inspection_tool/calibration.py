@@ -257,10 +257,25 @@ def clear(s: CalibSheet) -> None:
 BLANK_PARTS = {"touch": (3, 5, 7, 9, 11, 13), "laser": (15, 17, 19, 21)}
 
 
+def clear_day(s: CalibSheet, day: int) -> None:
+    """その日の行を空にする(温度・測定値・判定・0点ｾｯﾄ・1*2 フラグ。A〜X 列)。間違えて校正値Save したとき用。
+
+    校正値Save は C 列の最後に値がある行の次へ書くので、最後の行を消せば次の Save はまたその日に入る。"""
+    if not 1 <= int(day) <= 31:
+        raise ValueError("日は 1〜31 で選んでください")
+    row = 8 + int(day)
+    for c in [1] + list(range(3, 25)):
+        s.set(row, c, None)
+        s.styles.pop(_ref(row, c), None)
+
+
 def mark_blank(s: CalibSheet, day: int, part: str) -> None:
     """その日の行のタッチセンサー・定盤レーザー(または両方)を「-」にする(作業の都合で校正できなかった日)。"""
     if not 1 <= int(day) <= 31:
         raise ValueError("日は 1〜31 で選んでください")
+    if part == "clear":
+        clear_day(s, day)
+        return
     parts = ["touch", "laser"] if part == "both" else [part]
     if any(p not in BLANK_PARTS for p in parts):
         raise ValueError("タッチセンサー・定盤レーザーのどちらかを選んでください")

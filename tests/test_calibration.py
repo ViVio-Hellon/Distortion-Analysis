@@ -354,3 +354,17 @@ class 記録なし(unittest.TestCase):
         self.assertEqual(r.get_json()["sheet"]["values"]["O39"], "-")
         r = c.post("/api/calib/blank", json={"version": r.get_json()["version"], "day": "x", "part": "laser"}, headers=H)
         self.assertEqual(r.status_code, 400)
+
+
+class 日の記録を消す(unittest.TestCase):
+    def test_間違えたSaveを消すと次のSaveはまたその日(self):
+        s = 判定の規則().base()
+        data = cal.LoadedData({"A1": "HABA", "B9": 1529.1, "B10": 1529.2, "B11": 1529.3, "B18": 3053.1,
+                               "B19": 3052.3, "A23": 3413.6}, {"B3": 10.053, "C3": 15.07, "B4": 10.021, "C4": 15.013})
+        self.assertEqual(cal.transfer(s, data), 9)
+        self.assertEqual(cal.transfer(s, data), 10)          # 間違えてもう1回 Save した(2日に入った)
+        cal.judge(s)
+        cal.mark_blank(s, 2, "clear")
+        self.assertTrue(all(s.get(10, c) is None for c in range(3, 25)))
+        self.assertEqual(s.get(10, 2), "2日", "日付の欄は残す")
+        self.assertEqual(cal.transfer(s, data), 10, "次の Save はまた 2日")
