@@ -88,15 +88,26 @@ class 止めない場面(unittest.TestCase):
             self.assertEqual(pm.main([]), 2)
         self.assertIsNotNone(lg.read_lock())
 
-    def test_このツールと確かめられないPIDは止めない(self):
+    def test_使い回されたPIDは止めずにロックだけ片付ける(self):
         self._lock(12345)
         with mock.patch.object(lg, "probe_health", return_value=None), \
              mock.patch.object(lg, "is_process_alive", return_value=True), \
              mock.patch.object(lg, "process_command_line", return_value="python other_app.py"), \
              mock.patch.object(pm.os, "kill") as kill:
             r = pm.stop(force=True)
+        kill.assert_not_called()                       # 番号を使い回した別のプログラムは止めない
+        self.assertTrue(r.stopped)                     # 残ったロックは片付ける(次の起動・stop.bat で詰まらない)
+        self.assertIsNone(lg.read_lock())
+        self.assertIn("Start.vbs", r.message)
+
+    def test_ほかのツールのstart_appは止めない(self):
+        self._lock(12345)
+        with mock.patch.object(lg, "probe_health", return_value=None), \
+             mock.patch.object(lg, "is_process_alive", return_value=True), \
+             mock.patch.object(lg, "process_command_line", return_value=r"python C:\tools\other\start_app.py"), \
+             mock.patch.object(pm.os, "kill") as kill:
+            pm.stop(force=True)
         kill.assert_not_called()
-        self.assertFalse(r.stopped)
 
     def test_居ないプロセスのロックは片付ける(self):
         self._lock(999999)

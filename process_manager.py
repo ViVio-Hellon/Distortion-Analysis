@@ -119,7 +119,9 @@ def _looks_like_ours(info: lg.LockInfo) -> bool:
         return False
     norm = cmd.replace("\\", "/").lower()
     root = (info.app_root or config.BASE_DIR).replace("\\", "/").lower()
-    return (bool(root) and root in norm) or "start_app.py" in norm
+    if root:                                    # ほかのツールの start_app.py を止めないよう、置き場所で見る
+        return root in norm
+    return "start_app.py" in norm
 
 
 def _stop_by_pid(info: lg.LockInfo, res: StopResult, *, force: bool) -> StopResult:
@@ -128,8 +130,11 @@ def _stop_by_pid(info: lg.LockInfo, res: StopResult, *, force: bool) -> StopResu
         res.stopped, res.method, res.message = True, "already-gone", "すでに終了していました"
         return res
     if not _looks_like_ours(info):
-        res.message = (f"pid {info.pid} はこのツールではないようなので止めません。\n"
-                       f"    タスクマネージャーで確かめてください(ロック: {lg.lock_path()})")
+        # PC の再起動などで pid が別のプログラムに使い回された。そのプログラムは止めず、残ったロックだけ片付ける
+        log.info("pid=%s はこのツールではありません(番号の使い回し)。残ったロックを片付けます", info.pid)
+        lg.remove_lock(expect=info)
+        res.stopped, res.method = True, "stale-lock"
+        res.message = "動いていませんでした(残っていたロックを片付けました。Start.vbs で起動できます)"
         return res
     log.info("pid=%s を止めます", info.pid)
     try:
