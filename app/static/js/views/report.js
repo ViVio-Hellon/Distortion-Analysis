@@ -92,7 +92,7 @@ function cellStyle(s) {
   const parts = [];
   if (s.fc) parts.push(`color:#${s.fc}`);
   if (s.bg) parts.push(`background-color:#${s.bg}`);
-  if (s.u) parts.push("text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px");
+  if (s.u) parts.push("text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:1px;text-decoration-skip-ink:none");
   if (s.b) parts.push("font-weight:bold");
   if (s.sz) parts.push(`font-size:${Math.round(s.sz * 1.05)}px`);
   if (s.al === "c") parts.push("text-align:center");

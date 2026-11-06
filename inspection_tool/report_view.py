@@ -92,7 +92,7 @@ def _cell_css(st: dict[str, Any]) -> str:
     if st.get("bg"):
         parts.append(f"background:#{st['bg']}")
     if st.get("u"):
-        parts.append("text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px")
+        parts.append("text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:1px;text-decoration-skip-ink:none")
     if st.get("b"):
         parts.append("font-weight:bold")
     if st.get("sz"):
@@ -127,7 +127,7 @@ def sheet_table(ws: Sheet, r1: int, r2: int, c1: int, c2: int, *, skip_hidden: b
 CSS = f"""
 *{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 table.rp{{border-collapse:collapse;font-family:{FONT};font-size:12pt}}
-table.rp td{{padding:0 4px;height:20px;white-space:nowrap;vertical-align:middle}}
+table.rp td{{padding:0 4px 1px;height:20px;line-height:1.15;white-space:nowrap;vertical-align:middle}}
 table.rp td.n{{text-align:right}}
 table.rp tr.h td{{height:30px;text-align:center;white-space:pre-line;font-size:11pt}}
 """
