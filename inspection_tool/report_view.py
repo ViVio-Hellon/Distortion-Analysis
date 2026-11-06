@@ -14,7 +14,7 @@ from .printing import PageSetup, Report, esc, render
 from .sheet_model import Sheet
 
 MAX_COL = 61
-FONT = '"HGPｺﾞｼｯｸM","HGPGothicM","Meiryo UI","Meiryo",sans-serif'
+FONT = '"Meiryo UI","Meiryo",sans-serif'
 
 
 def display_text(v: Any) -> str:
@@ -92,7 +92,7 @@ def _cell_css(st: dict[str, Any]) -> str:
     if st.get("bg"):
         parts.append(f"background:#{st['bg']}")
     if st.get("u"):
-        parts.append("text-decoration:underline")
+        parts.append("text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px")
     if st.get("b"):
         parts.append("font-weight:bold")
     if st.get("sz"):
@@ -125,6 +125,7 @@ def sheet_table(ws: Sheet, r1: int, r2: int, c1: int, c2: int, *, skip_hidden: b
 
 
 CSS = f"""
+*{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 table.rp{{border-collapse:collapse;font-family:{FONT};font-size:12pt}}
 table.rp td{{padding:0 4px;height:20px;white-space:nowrap;vertical-align:middle}}
 table.rp td.n{{text-align:right}}

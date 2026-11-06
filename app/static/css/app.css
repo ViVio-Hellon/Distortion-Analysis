@@ -157,7 +157,7 @@ table.hz.compact th{font-size:10.5px;padding:0 3px}
 .rp-sheet{flex:1 1 auto;min-width:0}
 .rp-side{flex:0 0 320px;display:flex;flex-direction:column;gap:10px}
 .rp-scroll{max-height:calc(100vh - 330px);border:1px solid var(--line)}
-table.rp-grid{border-collapse:collapse;font-family:"HGPｺﾞｼｯｸM","HGPGothicM","Meiryo UI",sans-serif;font-size:13px;background:#fff;color:#111}
+table.rp-grid{border-collapse:collapse;font-family:"Meiryo UI","Meiryo",sans-serif;font-size:13px;background:#fff;color:#111}
 table.rp-grid th{position:sticky;top:0;background:#e9edf2;color:#333;font-weight:400;font-size:11px;padding:1px 4px;border:1px solid #d0d6dd;z-index:1}
 table.rp-grid tr th:first-child{position:sticky;left:0;z-index:2;min-width:30px}
 table.rp-grid tr:first-child th{z-index:3}
