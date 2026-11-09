@@ -157,9 +157,8 @@ def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
                 body = _text(v, bool(st.get("w")))
             tds.append(f'<td{attrs} style="{_cell_css(st)}">{body}</td>')
         rows.append(f'<tr style="height:{row_pt(ws, r)}pt">{"".join(tds)}</tr>')
-    # 幅を列の合計に決める(決めないと固定レイアウトにならず、長い字の列だけ広がる: 目視チェックシートの凡例)
-    width = sum(float(col_pt(ws, c)) for c in range(c1, c2 + 1))
-    return f'<table class="xs" style="width:{width:.2f}pt"><colgroup>{cols}</colgroup>{"".join(rows)}</table>'
+    # 長い字で列が広がらないよう、左寄せの字は右の空いたセルへはみ出させる(_spill_cols)
+    return f'<table class="xs"><colgroup>{cols}</colgroup>{"".join(rows)}</table>'
 
 
 def _shape_html(s: dict[str, Any], dx: float, dy: float) -> str:
