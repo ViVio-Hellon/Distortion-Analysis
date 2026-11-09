@@ -62,7 +62,39 @@ def status() -> dict | None:
     return health
 
 
+DESKTOP_WAIT_SEC = 15.0      # デスクトップ版に止まってと頼んでから、錠が外れるのを待つ上限
+
+
+def stop_desktop() -> StopResult | None:
+    """デスクトップ版が動いていれば止める(ポートが無いので印のファイルで頼む)。動いていなければ None。"""
+    from inspection_tool import instance_lock as il
+    other = il.holder()
+    if not other or other.get("kind") != il.DESKTOP:
+        return None
+    res = StopResult()
+    path = os.path.join(il.runtime_dir(), "desktop_stop.request")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(time.strftime("%Y/%m/%d %H:%M:%S"))
+    log.info("デスクトップ版に終了を頼みました")
+    deadline = time.monotonic() + DESKTOP_WAIT_SEC
+    while time.monotonic() < deadline:
+        if not il.held_by_other():
+            res.stopped, res.method, res.message = True, "desktop", "デスクトップ版を終了しました"
+            return res
+        time.sleep(0.3)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    res.message = ("デスクトップ版が終了しません。窓を閉じてください"
+                   "(閉じられなければタスクマネージャーで「AIM検査データツール」を終了)")
+    return res
+
+
 def stop(*, force: bool = False) -> StopResult:
+    desk = stop_desktop()
+    if desk is not None:
+        return desk
     res = StopResult()
     info = lg.read_lock()
     if info is None:
@@ -186,6 +218,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--status", action="store_true", help="動いているか見るだけ")
     args = ap.parse_args(argv)
     if args.status:
+        from inspection_tool import instance_lock as il
+        other = il.holder()
+        if other and other.get("kind") == il.DESKTOP:
+            print(f"[稼働] デスクトップ版 pid={other.get('pid')} 起動={other.get('at')}")
+            return 0
         h = status()
         if h is None:
             print("[--] 起動していません")

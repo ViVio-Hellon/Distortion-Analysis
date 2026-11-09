@@ -6,6 +6,13 @@
 <title>{{ title }} | {{ app_name }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ version }}">
 {% block head %}{% endblock %}
+<script>
+/* デスクトップ版(Tauri)のときだけ: 帳票などの別窓を外枠に開いてもらう(外枠の窓は新しいタブを持たない) */
+(function(){var T=window.__TAURI__;if(!(T&&T.core&&T.core.invoke))return;document.documentElement.classList.add("desktop");
+var orig=window.open;window.open=function(url,target,feat){try{var u=new URL(url,location.href);
+if(u.origin===location.origin){T.core.invoke("open_window",{url:u.pathname+u.search,title:null});return null;}}catch(e){}
+return orig.call(window,url,target,feat);};})();
+</script>
 </head>
 <body>
 <style>#jsfail{visibility:hidden;animation:jsfailShow 0s linear 2.5s forwards}@keyframes jsfailShow{to{visibility:visible}}</style>

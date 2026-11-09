@@ -210,6 +210,18 @@ def start(open_browser: bool = True) -> int:
             return 0
         log().info("多重起動の判定: %s", guard.reason)
 
+    # ---- デスクトップ版と同時に動かさない(OS のファイルロック。後から開いたほうが止まる) ----
+    from inspection_tool import instance_lock
+    if not instance_lock.acquire(instance_lock.BROWSER):
+        other = instance_lock.holder() or {}
+        # ブラウザ版どうし(版の入れ替えで古いほうが終わる途中)なら少し待つ
+        if other.get("kind") == instance_lock.DESKTOP or not instance_lock.acquire_wait(instance_lock.BROWSER, 8.0):
+            launch_guard.remove_lock(owner_pid=os.getpid())
+            msg = instance_lock.busy_message(other.get("kind", ""), instance_lock.BROWSER)
+            log().warning("起動しません: %s", msg.replace("\n", " "))
+            instance_lock.show_message(msg)
+            return 0
+
     try:
         # データをツールのフォルダの外へ移した。前の置き場所で動いているものを止めてから写す
         legacy = launch_guard.stop_legacy()

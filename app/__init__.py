@@ -27,6 +27,7 @@ log = get_logger("app")
 
 TOKEN_PREFIXES = ("/api/", "/report/")
 OPEN_PATHS = ("/api/health", "/api/alive")
+BRIDGE_HOSTS = ("app.localhost",)
 SCREEN_HEADER = "X-Screen-Id"   # どの画面(タブ)からの要求か
 
 
@@ -78,7 +79,9 @@ def create_app(token: str | None = None) -> Flask:
         g.op = new_op_id()
         g.t0 = time.monotonic()
         host = (request.host or "").split(":")[0]
-        if host not in ("127.0.0.1", "localhost"):
+        # デスクトップ版(bridge.py)の画面は外枠の宛先 app.localhost(Windows)/ localhost から来る
+        allowed = ("127.0.0.1", "localhost") + (BRIDGE_HOSTS if app.config.get("BRIDGE") else ())
+        if host not in allowed:
             abort(403)
         path = request.path
         if path.startswith(TOKEN_PREFIXES) and path not in OPEN_PATHS:

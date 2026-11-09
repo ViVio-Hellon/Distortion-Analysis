@@ -319,7 +319,7 @@ def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0
            '倍率「100%(既定)」を確認してください。</span></div>')
     script = ("<script>(function(){var p=document.getElementById('doPrint');if(p)p.addEventListener('click',"
               "function(){window.print();});var c=document.getElementById('doClose');if(c)c.addEventListener("
-              "'click',function(){window.close();});" + FIT_JS + "})();</script>")
+              "'click',function(){(window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window'):window.close());});" + FIT_JS + "})();</script>")
     cls = ' class="embed"' if embed else ""
     return (f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>{esc(title)}</title>'
             f'<style>{BASE_CSS}{CSS}{page_css}</style></head><body{cls}>{bar}{html_pages}{script}</body></html>')

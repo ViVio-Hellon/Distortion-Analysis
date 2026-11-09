@@ -90,7 +90,7 @@ FIT_SCRIPT = """
   }
   window.addEventListener('load', fit); window.addEventListener('beforeprint', fit);
   var p=document.getElementById('doPrint'); if(p) p.addEventListener('click', function(){ fit(); window.print(); });
-  var c=document.getElementById('doClose'); if(c) c.addEventListener('click', function(){ window.close(); });
+  var c=document.getElementById('doClose'); if(c) c.addEventListener('click', function(){ (window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window'):window.close()); });
 })();
 </script>
 """
