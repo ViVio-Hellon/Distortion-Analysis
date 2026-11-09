@@ -57,17 +57,17 @@ class 同時起動の錠(_Base):
         p = self.hold("desktop")
         code = ("import sys;sys.path.insert(0,%r);from inspection_tool import instance_lock as il;"
                 "print(il.holder())" % ROOT)
-        out = subprocess.run([sys.executable, "-c", code], env=_env(self.data), capture_output=True, text=True).stdout
+        out = subprocess.run([sys.executable, "-c", code], env=_env(self.data), capture_output=True, text=True, encoding="utf-8").stdout
         self.assertIn("'kind': 'desktop'", out)
         p.kill()
         p.wait(5)
-        out = subprocess.run([sys.executable, "-c", code], env=_env(self.data), capture_output=True, text=True).stdout
+        out = subprocess.run([sys.executable, "-c", code], env=_env(self.data), capture_output=True, text=True, encoding="utf-8").stdout
         self.assertEqual(out.strip(), "None", "落ちたら OS が錠を外す(PID の使い回しに左右されない)")
 
     def test_デスクトップ版が動いていればブラウザ版は起動しない(self):
         self.hold("desktop")
         r = subprocess.run([sys.executable, os.path.join(ROOT, "start_app.py"), "--no-browser"], env=_env(self.data),
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0)
         self.assertIn("デスクトップ版が動いています", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.data, "runtime", "app.lock")), "待ち受けのロックも残さない")

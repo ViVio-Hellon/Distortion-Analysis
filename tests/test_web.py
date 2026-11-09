@@ -188,7 +188,7 @@ class 校正記録(WebBase):
         kfolder = os.path.join(self.kousei, today.strftime("%Y%m%d") + "_120000")
         os.makedirs(kfolder, exist_ok=True)
         name = os.path.basename(kfolder)
-        with open(os.path.join(kfolder, f"{name}_KOUSEI.csv"), "w", encoding="cp932") as f:
+        with open(os.path.join(kfolder, f"{name}_KOUSEI.csv"), "w", encoding="cp932", newline="") as f:
             f.write("HIZUMI\r\n40.022,10.137\r\n0.022,10.053,15.07\r\n-0.007,10.021,15.013\r\n")
         st = self.get("/api/calib").get_json()
         self.post("/api/calib/clear", {"version": st["version"]})
