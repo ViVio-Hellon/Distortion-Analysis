@@ -183,6 +183,48 @@ def main() -> int:
         if left:
             return fail(f"止めても残ったプロセスがあります: {left}")
         print("OK 5: stop.bat で exe も Python も終わった:", st.stdout.strip())
+        deadline = time.monotonic() + 10
+        while "終了: デスクトップ版" not in log_text(data) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        if "終了: デスクトップ版" not in log_text(data):
+            return fail("デスクトップ版の Python が終わりの記録を書かずに終わりました")
+        print("OK 5b: デスクトップ版の Python は終わりを記録してから終わった")
+
+        # 6. ブラウザ版が先に動いていれば、exe は Python を起こさずに終わる
+        served = log_text(data).count("外枠からの要求を受け付けます")
+        br = subprocess.Popen([sys.executable, str(ROOT / "start_app.py"), "--no-browser"], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            lock = data / "runtime" / "app.lock"
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and '"port": 0' in (lock.read_text("utf-8") if lock.exists() else '"port": 0'):
+                time.sleep(0.3)
+            r = subprocess.run([exe], env=env, timeout=60)
+            if log_text(data).count("外枠からの要求を受け付けます") != served or br.poll() is not None:
+                return fail("ブラウザ版が動いているのに、デスクトップ版が動き出しました")
+            print(f"OK 6: ブラウザ版が先に動いていれば、exe は終わる(戻り値 {r.returncode})")
+        finally:
+            subprocess.run([sys.executable, str(ROOT / "process_manager.py"), "--force"], env=env,
+                           capture_output=True, timeout=60)
+            try:
+                br.wait(20)
+            except subprocess.TimeoutExpired:
+                br.kill()
+
+        # 7. WebView2 が無い PC: エラーで止まらず、ブラウザ版(Start.vbs)で開く(Windows だけ)
+        if WINDOWS:
+            env7 = dict(env, WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=str(data / "no-webview2"))
+            r = subprocess.run([exe], env=env7, timeout=60)
+            lock = data / "runtime" / "app.lock"
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline and not (lock.exists() and '"port": 0' not in lock.read_text("utf-8")):
+                time.sleep(0.5)
+            ok = lock.exists()
+            subprocess.run([sys.executable, str(ROOT / "process_manager.py"), "--force"], env=env,
+                           capture_output=True, timeout=60)
+            if not ok:
+                return fail("WebView2 が無いとき、ブラウザ版が起動しませんでした")
+            print(f"OK 7: WebView2 が無いときは、ブラウザ版で開いた(exe の戻り値 {r.returncode})")
         return 0
     finally:
         if first.poll() is None:

@@ -142,6 +142,51 @@ fn busy_message(kind: &str) -> String {
     }
 }
 
+// ------------------------------------------------------------------
+// WebView2(窓の中身を描く Windows の部品)が無い PC
+// ------------------------------------------------------------------
+/// ツールのフォルダに置いた WebView2(固定版ランタイム)を探す。`msedgewebview2.exe` のあるフォルダ。
+///
+/// オフラインの PC 用。Microsoft の「WebView2 Runtime 固定バージョン」を展開して、
+/// ツールのフォルダの `WebView2\` に置けば、それを使う(PC に入れなくてよい)。
+fn bundled_webview2(root: &Path) -> Option<PathBuf> {
+    let base = root.join("WebView2");
+    if base.join("msedgewebview2.exe").is_file() {
+        return Some(base);
+    }
+    let entries = std::fs::read_dir(&base).ok()?;
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if dir.join("msedgewebview2.exe").is_file() {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+/// 窓を作れるか。PC の WebView2 → ツールのフォルダの WebView2 の順に見る。
+fn webview_ready(root: &Path) -> bool {
+    if tauri::webview_version().is_ok() {
+        return true;
+    }
+    if let Some(dir) = bundled_webview2(root) {
+        std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &dir);
+        return tauri::webview_version().is_ok();
+    }
+    false
+}
+
+/// WebView2 が無いので、予備のブラウザ版(Start.vbs)で開く。開けたら true。
+fn open_browser_version(root: &Path) -> bool {
+    let vbs = root.join("Start.vbs");
+    if !vbs.is_file() {
+        return false;
+    }
+    let mut command = std::process::Command::new("wscript.exe");
+    command.arg(&vbs).current_dir(root);
+    command.spawn().is_ok()
+}
+
 fn html(status: u16, body: String) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
@@ -340,6 +385,12 @@ fn exit_soon(app: AppHandle) {
 
 fn main() {
     let root = app_root();
+    // WebView2 が無い(オフラインで入れられない PC など)なら、エラーの窓で止まらずにブラウザ版で開く
+    if cfg!(windows) && !webview_ready(&root) {
+        if open_browser_version(&root) {
+            return;
+        }
+    }
     let bridge = Bridge::new(root, bridge::new_token());
 
     let for_protocol = bridge.clone();
@@ -382,7 +433,7 @@ fn main() {
                 }
                 None => {
                     let kind = holder_kind(for_setup.root());
-                    if kind == "browser" {
+                    if kind == "browser" && std::env::var("AIM_TOOL_NO_DIALOG").map_or(true, |v| v.is_empty()) {
                         app.dialog()
                             .message(busy_message(&kind))
                             .title(TITLE)
@@ -455,6 +506,17 @@ mod tests {
         assert!(!chose_quit(&MessageDialogResult::No));
         assert!(!chose_quit(&MessageDialogResult::Custom("".into())));
         assert!(!chose_quit(&MessageDialogResult::Custom("OK".into())));
+    }
+
+    #[test]
+    fn ツールのフォルダのwebview2を見つける() {
+        let dir = std::env::temp_dir().join(format!("aim_wv2_test_{}", std::process::id()));
+        assert!(bundled_webview2(&dir).is_none());
+        let inner = dir.join("WebView2").join("Microsoft.WebView2.FixedVersionRuntime.130.0.2849.80.x64");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("msedgewebview2.exe"), b"").unwrap();
+        assert_eq!(bundled_webview2(&dir), Some(inner));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
