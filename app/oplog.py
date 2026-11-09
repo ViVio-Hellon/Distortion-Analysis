@@ -28,7 +28,6 @@ OPERATIONS = {
     "POST /api/got/calc": "GOT補正値の計算",
     "POST /api/hyoudai/op": "表題・積合せ票",
     "POST /api/import/workbook": "旧ブックの取り込み",
-    "POST /api/itaatsu/match": "板厚合わせ",
     "POST /api/report/build": "帳票出力",
     "POST /api/report/op": "帳票の操作",
     "POST /api/settings": "設定の保存",

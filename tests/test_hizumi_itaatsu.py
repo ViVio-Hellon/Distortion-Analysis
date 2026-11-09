@@ -87,16 +87,3 @@ class 板厚(unittest.TestCase):
         self.assertEqual(d["min_diff"], "-0.032")
         self.assertEqual(d["grid"][0], ["9.977", "9.967", "9.969"])
         self.assertEqual(d["laser"], {"north": "9.969", "center": "10.022", "south": "9.965"})
-
-    def test_板厚合わせ(self):
-        res = itaatsu.analyze(os.path.join(P001, "ITAATSU.csv"))
-        rows = itaatsu.thickness_match(res, {"C13": 9.98, "F13": 9.97, "I13": 9.97})
-        top = rows[0]
-        self.assertAlmostEqual(top["points"][0]["correction"], 9.98 - res.grid_mm[0][0], places=6)
-        self.assertAlmostEqual(top["average"], sum(p["correction"] for p in top["points"]) / 3, places=9)
-        # 空欄は 0 として引く(シートの式と同じ)
-        self.assertAlmostEqual(rows[1]["points"][0]["correction"], -res.grid_mm[1][0], places=6)
-
-
-if __name__ == "__main__":
-    unittest.main()

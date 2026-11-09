@@ -114,25 +114,6 @@ def analysis_itaatsu():
     return jsonify(workspace.itaatsu_only(folder, lot_, plate_, test))
 
 
-@bp.post("/api/itaatsu/match")
-@refusals
-def itaatsu_match():
-    """板厚合わせ(ﾏｲｸﾛﾒｰﾀ入力 → 補正値と段ごとの平均)。"""
-    from inspection_tool import itaatsu
-    folder, lot_, plate_, test = lot_args()
-    res = workspace.itaatsu_for(folder, lot_, plate_, test)
-    micro = {}
-    for k, v in (body().get("micrometer") or {}).items():
-        if v in (None, ""):
-            micro[k] = None
-        else:
-            try:
-                micro[k] = vc.to_double(v)
-            except ValueError:
-                raise ApiError("ﾏｲｸﾛﾒｰﾀの値は数値で入力してください", 400, "bad_value")
-    return jsonify({"rows": itaatsu.thickness_match(res, micro)})
-
-
 # ---------------------------------------------------------------------------
 # GOT 補正値
 # ---------------------------------------------------------------------------

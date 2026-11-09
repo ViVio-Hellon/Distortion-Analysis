@@ -12,7 +12,7 @@ VBA は値を `ITAATSU(a, b) As Single` に入れ、平均は Double で足し�
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from . import vba_compat as vc
 from .nas_data import csv_rows_as_cells, read_text
@@ -125,35 +125,3 @@ def laser_edges(res: ItaatsuResult) -> dict:
         "center": vc.format_fixed(vc.f32(it[8][3] / 1000), 3),
         "south": vc.format_fixed(vc.f32(it[9][3] / 1000), 3),
     }
-
-
-# ---------------------------------------------------------------------------
-# 板厚合わせ(UserForm1 CommandButton13 が作っていた ITAATSU シートの下半分)
-# ---------------------------------------------------------------------------
-
-# マイクロメータ入力欄(結合セル)と、比べる測定値のセル。
-# 上段: C13, F13, I13 ↔ C7, D7, E7 / 中段: C19, I19 ↔ C8, E8 / 下段: C26, F26, I26 ↔ C9, D9, E9
-MATCH_POINTS = [
-    ("上段", [("C13", 0, 0), ("F13", 0, 1), ("I13", 0, 2)]),
-    ("中段", [("C19", 1, 0), ("I19", 1, 2)]),
-    ("下段", [("C26", 2, 0), ("F26", 2, 1), ("I26", 2, 2)]),
-]
-
-
-def thickness_match(res: ItaatsuResult, micrometer: dict[str, Optional[float]]) -> list[dict]:
-    """測定値・ﾏｲｸﾛﾒｰﾀ・補正値(=ﾏｲｸﾛ−測定)と段ごとの平均。
-
-    VBA はセルの式 `=RC[-1]-RC[-2]` と `AVERAGE` だったので、ﾏｲｸﾛ欄が空なら 0 として引き、
-    平均もその値を含める(Excel と同じ)。
-    """
-    out = []
-    for name, pts in MATCH_POINTS:
-        rows = []
-        for cell, r, c in pts:
-            measured = res.grid_mm[r][c]
-            micro = micrometer.get(cell)
-            corr = (micro or 0.0) - measured
-            rows.append({"cell": cell, "measured": measured, "micrometer": micro, "correction": corr})
-        avg = sum(x["correction"] for x in rows) / len(rows)
-        out.append({"name": name, "points": rows, "average": avg})
-    return out

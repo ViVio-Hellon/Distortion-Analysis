@@ -1,4 +1,4 @@
-// 歪・板厚(VBA: 対象板データ抽出 / 寸法歪データ強制読込 / 板厚データ強制読込 / 歪算出位置表示 / 板厚合わせ)
+// 歪・板厚(VBA: 対象板データ抽出 / 寸法歪データ強制読込 / 板厚データ強制読込 / 歪算出位置表示)
 import { api, busy, ctxParams, el, getCtx, refreshSteps, reportUrl, toast } from "../app.js";
 
 const ctx = getCtx();
@@ -98,37 +98,30 @@ function itaatsuStats(it) {
     stat("板厚 平均", it.average, "mm"), stat("最大", it.maximum, `(差 ${it.max_diff})`), stat("最小", it.minimum, `(差 ${it.min_diff})`));
 }
 
-function itaatsuPanel(it) {
-  const head = el("tr", {}, el("th", {}, ""), ...it.xs.map((x) => el("th", {}, x)));
-  const rows = it.grid.map((row, r) => el("tr", {}, el("th", {}, it.ys[r]), ...row.map((v) => el("td", { class: "n" }, v))));
-  const micro = el("div", { id: "match" });
-  const p = el("div", { class: "panel" },
-    el("h2", {}, "【板厚情報】"),
-    el("table", { class: "t" }, head, ...rows),
-    el("h3", {}, "板厚合わせ(ﾏｲｸﾛﾒｰﾀ)"),
-    el("p", { class: "small muted" }, "ﾏｲｸﾛﾒｰﾀの実測値を入れると、補正値(=ﾏｲｸﾛ−測定値)と段ごとの平均を出します。空欄は 0 として計算します(VBA のシートの式と同じ)。"),
-    micro);
-  renderMatch(micro, {});
-  return p;
+// 板厚の分布: 薄い=青 → 平均付近=白 → 厚い=赤(最小〜最大で色を割り当てる)
+function thickColor(v, lo, hi) {
+  if (!(hi > lo) || !Number.isFinite(v)) return "";
+  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  const lerp = (a, b, k) => Math.round(a + (b - a) * k);
+  const [c0, c1] = t < 0.5 ? [[59, 118, 196], [255, 255, 255]] : [[255, 255, 255], [214, 64, 52]];
+  const k = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  return `rgb(${lerp(c0[0], c1[0], k)},${lerp(c0[1], c1[1], k)},${lerp(c0[2], c1[2], k)})`;
 }
 
-async function renderMatch(box, values) {
-  try {
-    const r = await api("/api/itaatsu/match", { method: "POST", body: ctxParams(ctx, { micrometer: values }) });
-    const f3 = (v) => (v === null || v === undefined ? "" : Number(v).toFixed(3));
-    const tables = r.rows.map((sec) => el("table", { class: "t" },
-      el("tr", {}, el("th", {}, sec.name), el("th", {}, "測定値"), el("th", {}, "ﾏｲｸﾛﾒｰﾀ"), el("th", {}, "補正値")),
-      ...sec.points.map((pt) => {
-        const inp = el("input", { type: "text", class: "num", value: pt.micrometer ?? "", "data-cell": pt.cell, inputmode: "decimal" });
-        inp.addEventListener("change", () => {
-          const vals = {}; box.querySelectorAll("input[data-cell]").forEach((i) => { vals[i.dataset.cell] = i.value; });
-          renderMatch(box, vals);
-        });
-        return el("tr", {}, el("td", {}, pt.cell), el("td", { class: "n" }, f3(pt.measured)), el("td", {}, inp), el("td", { class: "n" }, f3(pt.correction)));
-      }),
-      el("tr", {}, el("th", { colspan: 3 }, "平均"), el("td", { class: "n" }, f3(sec.average)))));
-    box.replaceChildren(el("div", { class: "row" }, ...tables));
-  } catch (e) { box.replaceChildren(el("p", { class: "red" }, e.message)); }
+function itaatsuPanel(it) {
+  const nums = it.grid.flat().map(Number).filter(Number.isFinite);
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  const head = el("tr", {}, el("th", {}, ""), ...it.xs.map((x) => el("th", {}, x)));
+  const rows = it.grid.map((row, r) => el("tr", {}, el("th", {}, it.ys[r]),
+    ...row.map((v) => el("td", { class: "n", style: `background:${thickColor(Number(v), lo, hi)}` }, v))));
+  const legend = el("div", { class: "row small", style: "align-items:center;gap:6px;margin-top:6px" },
+    el("span", {}, `薄 ${lo.toFixed(3)}`),
+    el("span", { style: `display:inline-block;width:160px;height:12px;border:1px solid var(--line);background:linear-gradient(to right,${thickColor(0, 0, 1)},${thickColor(0.5, 0, 1)},${thickColor(1, 0, 1)})` }),
+    el("span", {}, `${hi.toFixed(3)} 厚`));
+  return el("div", { class: "panel" },
+    el("h2", {}, "【板厚情報】"),
+    el("table", { class: "t" }, head, ...rows),
+    legend);
 }
 
 // 3D は見えているときに読み込む(隠れたまま読み込むと描画の大きさが 0 になる)
