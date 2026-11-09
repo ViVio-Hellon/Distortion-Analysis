@@ -120,7 +120,9 @@ fn take_instance_lock(root: &Path) -> Option<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
-        .append(true)
+        // 読み書きで開く(Windows は「追記だけ」で開いたファイルにロックを掛けられない)
+        .read(true)
+        .write(true)
         .open(dir.join("instance.lock"))
         .ok()?;
     match file.try_lock() {
