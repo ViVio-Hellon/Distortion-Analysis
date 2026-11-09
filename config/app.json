@@ -1,7 +1,7 @@
 {
   "app_id": "nlm.aim-inspection",
   "display_name": "AIM検査データツール",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "host": "127.0.0.1",
   "port": 8733,
   "idle_exit_seconds": 600

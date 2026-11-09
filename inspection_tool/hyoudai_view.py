@@ -91,6 +91,30 @@ def num_text(v: Any, nf: str) -> tuple[str, bool]:
     return vc.format_fixed(v, dec), False
 
 
+def _blank_cell(ws: Sheet, r: int, c: int) -> bool:
+    """値も罫線も塗りもないセル(Excel で左の字がはみ出して見える所)。"""
+    if ws.get(r, c) not in (None, ""):
+        return False
+    st = ws.effective(r, c)
+    return not any(st.get("bd") or []) and not st.get("bg")
+
+
+def _spill_cols(ws: Sheet, r: int, c: int, c2: int, cover: dict, span: dict) -> list[int]:
+    """左寄せの字(折り返しなし)が右の空いたセルへはみ出す列(Excel と同じ見え方。字を縮めない)。"""
+    v = ws.get(r, c)
+    st = ws.effective(r, c)
+    if not isinstance(v, str) or not v or st.get("w") or st.get("al") in ("c", "r"):
+        return []
+    if any(st.get("bd") or []):
+        return []
+    out = []
+    for cc in range(c + 1, c2 + 1):
+        if (r, cc) in cover or (r, cc) in span or not _blank_cell(ws, r, cc):
+            break
+        out.append(cc)
+    return out
+
+
 def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
     cover: dict[tuple[int, int], Any] = {}
     span: dict[tuple[int, int], tuple[int, int]] = {}
@@ -104,8 +128,9 @@ def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
     rows = []
     for r in range(r1, r2 + 1):
         tds = []
+        spill: set[int] = set()
         for c in range(c1, c2 + 1):
-            if (r, c) in cover:
+            if (r, c) in cover or c in spill:
                 continue
             st = ws.effective(r, c)
             rs, cs = span.get((r, c), (1, 1))
@@ -115,6 +140,9 @@ def _cells_html(ws: Sheet, r1: int, r2: int, c1: int, c2: int) -> str:
                 bd[2] = bd[2] or (ws.effective(r, mc2).get("bd") or ["", "", "", ""])[2]
                 bd[3] = bd[3] or (ws.effective(mr2, c).get("bd") or ["", "", "", ""])[3]
                 st = dict(st, bd=bd)
+            if (r, c) not in span:
+                cs = 1 + len(_spill_cols(ws, r, c, c2, cover, span))
+                spill.update(range(c + 1, c + cs))
             attrs = (f' rowspan="{rs}"' if rs > 1 else "") + (f' colspan="{cs}"' if cs > 1 else "")
             v = ws.get(r, c)
             is_num = isinstance(v, (int, float)) and not isinstance(v, bool)
