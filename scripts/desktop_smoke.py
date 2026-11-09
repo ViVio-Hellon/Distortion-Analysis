@@ -133,7 +133,8 @@ def main() -> int:
     exe = str(Path(args.exe).resolve())
     data = Path(tempfile.mkdtemp(prefix="aim_smoke_"))
     env = dict(os.environ, INSPECTION_TOOL_DATA_DIR=str(data), AIM_TOOL_ROOT=str(ROOT),
-               AIM_TOOL_PYTHON=sys.executable, PYTHONIOENCODING="utf-8")
+               AIM_TOOL_PYTHON=sys.executable, PYTHONIOENCODING="utf-8",
+               AIM_TOOL_NO_DIALOG="1")          # ブラウザ版の知らせの窓(MessageBox)を出さない
     first = subprocess.Popen([exe], env=env)
     try:
         # 1. 画面が届き、画面が API を呼ぶまで待つ

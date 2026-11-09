@@ -133,8 +133,8 @@ def busy_message(other_kind: str, me: str) -> str:
 
 def show_message(text: str, title: str = "AIM検査データツール") -> None:
     """コンソールのない起動(Start.vbs)でも見える知らせ。Windows は MessageBox(ctypes。標準ライブラリ)。"""
-    print(text)
-    if os.name == "nt":
+    print(text, flush=True)
+    if os.name == "nt" and not os.environ.get("AIM_TOOL_NO_DIALOG"):     # 試験(CI)では窓を出さない
         try:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, text, title, 0x40 | 0x40000)   # 情報 + 前面

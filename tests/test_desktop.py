@@ -30,7 +30,7 @@ HOLD = textwrap.dedent("""
 
 
 def _env(data_dir, extra_path=None):
-    env = dict(os.environ, INSPECTION_TOOL_DATA_DIR=data_dir, PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, INSPECTION_TOOL_DATA_DIR=data_dir, PYTHONIOENCODING="utf-8", AIM_TOOL_NO_DIALOG="1")
     if extra_path:
         env["PYTHONPATH"] = extra_path + os.pathsep + env.get("PYTHONPATH", "")
     return env
