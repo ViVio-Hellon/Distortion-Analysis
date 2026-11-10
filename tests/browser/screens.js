@@ -20,8 +20,10 @@ const qs = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v
     page.on("pageerror", (e) => errors.push("画面のエラー: " + String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
     page.on("response", (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+    const appJs = new Set();                              // app.js を何通りの名前で読んだか(2つなら2回動く)
+    page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname === "/static/js/app.js") appJs.add(u.search); });
     await page.goto(job.base + path, { waitUntil: "load" });
-    return { page, errors };
+    return { page, errors, appJs };
   };
   const lastToast = async (page, contains) => {
     const t = page.locator("#toasts .toast", { hasText: contains }).last();
@@ -34,10 +36,12 @@ const qs = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v
 
   // 1. どの画面もエラーなく開く
   for (const path of job.pages) {
-    const { page, errors } = await open(path);
+    const beats = [];
+    const { page, errors, appJs } = await open(path);
+    page.on("request", (r) => { if (r.url().endsWith("/api/alive") && r.method() === "POST") beats.push(Date.now()); });
     await page.waitForTimeout(3000);                       // 「部品が読めません」の帯は 2.5 秒後に出る
     out.pages[path] = {
-      errors,
+      errors, appJs: appJs.size, beats: beats.length,
       jsfail: await page.locator("#jsfail").isVisible().catch(() => false),
       ver: (await page.locator(".brand .ver").textContent().catch(() => "")) || "",
     };

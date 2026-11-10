@@ -60,6 +60,8 @@ class 画面の操作(WebBase):
             self.assertEqual(p["errors"], [], path)
             self.assertFalse(p["jsfail"], f"{path}: 「画面の部品を読み込めません」の帯が出ています")
             self.assertEqual(p["ver"], "VER" + config.version(), path)
+            self.assertEqual(p["appJs"], 1, f"{path}: app.js が別の名前で2回読まれ、2つ動いています(心拍が二重になる)")
+            self.assertLessEqual(p["beats"], 1, f"{path}: 開いた直後の心拍が {p['beats']} 本(1本のはず)")
 
     def test_歪と板厚(self):
         f = self.flow("歪・板厚")
