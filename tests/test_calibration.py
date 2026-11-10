@@ -230,7 +230,7 @@ class 画面と印刷(unittest.TestCase):
 
 class 表示形式(unittest.TestCase):
     def test_負の数は括弧で赤(self):
-        from inspection_tool import hyoudai_view as hv
+        from inspection_tool import sheet_view as hv
         self.assertEqual(hv.num_text(-0.04, "0.000_);[Red]\\(0.000\\)"), ("(0.040)", True))
         self.assertEqual(hv.num_text(1528.86, "0.0_);[Red]\\(0.0\\)"), ("1528.9", False))
         self.assertEqual(hv.num_text(36.1, "0.0_ "), ("36.1", False))

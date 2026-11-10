@@ -525,10 +525,6 @@ def archive(conn: sqlite3.Connection, s: CalibSheet, today: dt.date) -> None:
                  " updated_at=excluded.updated_at", (key, doc, db.now_text()))
 
 
-_XL_BORDER = {"t": "thin", "m": "medium", "d": "dashed", "o": "dotted", "h": "hair", "w": "double", "k": "thick"}
-_XL_ALIGN = {"l": "left", "c": "center", "r": "right"}
-
-
 def to_workbook(s: CalibSheet) -> xlsx_io.Workbook:
     """校正記録シートを1枚の xlsx に(`履歴保存` の `Worksheets.Copy` 相当)。
 
@@ -612,7 +608,7 @@ STAMPS = ("課長", "組長")
 
 def stamp_shapes(ws: "Sheet") -> list[dict]:
     """右上の押印欄(課長・組長)。セルを広げると書式が崩れるので図形で置く(T〜W 列の上、1〜5 行)。"""
-    from .hyoudai_view import col_pt, row_pt
+    from .sheet_view import col_pt, row_pt
     left = sum(col_pt(ws, c) for c in range(1, 20))
     width = sum(col_pt(ws, c) for c in range(20, 24))
     top = 4.0

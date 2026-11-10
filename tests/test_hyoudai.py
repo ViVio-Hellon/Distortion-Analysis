@@ -98,7 +98,7 @@ class 旧ブックと同じ(unittest.TestCase):
     def test_積合せ票の印刷はA4いっぱい(self):
         """空の行(11〜21行目)は紙面に入れず、縁 6mm まで拡大する(利用者の指示)。"""
         import re
-        from inspection_tool import hyoudai_view as hv
+        from inspection_tool import sheet_view as hv
         out, setup = hv.pages(self.slip)
         self.assertEqual(setup["margins_mm"], [6.0] * 4)
         k = float(re.search(r"scale\(([\d.]+)\)", out[0]).group(1))

@@ -9,6 +9,8 @@ python-web-tools の printing.py と同じ方式: HTML と印刷用 CSS(`@page`)
 """
 from __future__ import annotations
 
+from typing import Any
+
 import datetime as dt
 import html
 from dataclasses import dataclass, field
@@ -75,6 +77,11 @@ table.g th{background:#f0f0f0}
 @media print{.printbar{display:none}body{background:#fff}}
 """
 
+# 「閉じる」: デスクトップ版(Tauri)は外枠にその窓を閉じてもらう。ブラウザ版はタブを閉じる
+CLOSE_JS = ("(window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window')"
+            ":window.close())")
+
+
 FIT_SCRIPT = """
 <script>
 (function(){
@@ -90,10 +97,28 @@ FIT_SCRIPT = """
   }
   window.addEventListener('load', fit); window.addEventListener('beforeprint', fit);
   var p=document.getElementById('doPrint'); if(p) p.addEventListener('click', function(){ fit(); window.print(); });
-  var c=document.getElementById('doClose'); if(c) c.addEventListener('click', function(){ (window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window'):window.close()); });
+  var c=document.getElementById('doClose'); if(c) c.addEventListener('click', function(){ __CLOSE__; });
 })();
 </script>
-"""
+""".replace("__CLOSE__", CLOSE_JS)
+
+
+# 罫線の種類(紙面の書式 bd の 1 文字)→ 印刷の線。帳票・表題・積合せ票・校正記録…どの紙面もここを使う
+BORDER_CSS = {"t": "1px solid #000", "m": "2px solid #000", "d": "1px dashed #000", "h": "1px dotted #000",
+              "o": "1px dotted #000", "k": "3px solid #000", "w": "3px double #000"}
+
+
+def border_css(bd: Any) -> list[str]:
+    """セルの罫線(左・上・右・下)の CSS。知らない種類は細線。"""
+    return [f"border-{side}:{BORDER_CSS.get(w, BORDER_CSS['t'])}"
+            for side, w in zip(("left", "top", "right", "bottom"), bd or ["", "", "", ""]) if w]
+
+
+def print_bar(note_html: str) -> str:
+    """印刷ページの上の帯(「印刷する」「閉じる」と注意書き)。note_html は無害化済みの文字。"""
+    return ('<div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button>'
+            '<button type="button" id="doClose">閉じる</button>'
+            f'<span class="note">{note_html}</span></div>')
 
 
 def render(report: Report, *, note: str = "") -> str:
@@ -110,9 +135,7 @@ def render(report: Report, *, note: str = "") -> str:
         header = (f'<div class="ph"><span>{esc(st.header_left)}</span><span>{esc(st.header_center)}</span>'
                   f'<span>{esc(right)}</span></div>')
     pages = "".join(f'<div class="sheet">{header}<div class="fit">{body}</div></div>' for body in report.sheets)
-    bar = ('<div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button>'
-           '<button type="button" id="doClose">閉じる</button>'
-           f'<span class="note">{esc(note or "印刷ダイアログで用紙(A4)と向きを確認してください。色を出すには「背景のグラフィック」を有効にします。")}</span></div>')
+    bar = print_bar(esc(note or "印刷ダイアログで用紙(A4)と向きを確認してください。色を出すには「背景のグラフィック」を有効にします。"))
     return (f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>{esc(report.title)}</title>'
             f'<style>{BASE_CSS}{page_css}{report.extra_css}</style></head><body>{bar}{pages}{FIT_SCRIPT}</body></html>')
 

@@ -1,7 +1,7 @@
 """目視チェックシート(旧 高精度公差.xlsx の「目視チェックシート」を雛形にして画面・印刷ページで出す)。"""
 import unittest
 
-from inspection_tool import hyoudai, hyoudai_view
+from inspection_tool import hyoudai, sheet_view
 
 from .test_web import TOKEN, WebBase
 
@@ -28,9 +28,9 @@ class 雛形(unittest.TestCase):
 
     def test_印刷ページはA4縦1枚(self):
         ws = hyoudai.template("目視チェックシート", with_page=True)
-        pages, setup = hyoudai_view.pages(ws)
+        pages, setup = sheet_view.pages(ws)
         self.assertEqual((len(pages), setup["landscape"]), (1, False))
-        html = hyoudai_view.render_page(ws, "目視チェックシート")
+        html = sheet_view.render_page(ws, "目視チェックシート")
         self.assertIn("size:A4 portrait", html)
         self.assertIn("厚板検査ライン", html)
 

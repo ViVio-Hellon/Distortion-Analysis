@@ -1,4 +1,7 @@
-"""表題・積合せ票・表題_2 の印刷用ページ(Excel の紙面をそのまま HTML にする)。
+"""紙面(sheet_model.Sheet)の印刷用ページ: 表題・積合せ票・目視チェックシート・校正記録(Excel の紙面をそのまま HTML にする)。
+
+どの紙面も同じ描画を通る。**ここを直すと 4 種類の紙面すべてに効く**(tests/test_print_layout.py が見た目を守る)。
+罫線・印刷の帯・「閉じる」は printing.py と共通(帳票・HIZUMI も同じものを使う)。
 
 大きさは Excel と同じ単位で決める:
 - 列幅(文字数)→ ピクセル = 切り捨て(幅 × 8 + 0.5)(標準フォント 游ゴシック 11 の数字幅 8px)→ pt = px × 0.75
@@ -13,7 +16,7 @@ import re
 from typing import Any, Optional
 
 from . import vba_compat as vc
-from .printing import BASE_CSS, SAFE_MARGIN_MM, esc
+from .printing import BASE_CSS, CLOSE_JS, SAFE_MARGIN_MM, border_css, esc, print_bar
 from .sheet_model import Sheet
 
 PT_PER_MM = 72 / 25.4
@@ -24,8 +27,6 @@ FONTS = {   # style="…" の中に書くので引用符は '
     "游ゴシック": "'游ゴシック','Yu Gothic','YuGothic'",
     "HG丸ｺﾞｼｯｸM-PRO": "'HG丸ｺﾞｼｯｸM-PRO','HGMaruGothicMPRO','メイリオ','Meiryo'",
 }
-_BORDER = {"t": "1px solid #000", "m": "2px solid #000", "d": "1px dashed #000", "h": "1px dotted #000",
-           "o": "1px dotted #000", "k": "3px solid #000", "w": "3px double #000"}
 
 
 def col_pt(ws: Sheet, c: int) -> float:
@@ -55,9 +56,7 @@ def _cell_css(st: dict[str, Any]) -> str:
         out.append(f"color:#{st['fc']}")
     if st.get("bg"):
         out.append(f"background:#{st['bg']}")
-    for side, w in zip(("left", "top", "right", "bottom"), st.get("bd") or ["", "", "", ""]):
-        if w:
-            out.append(f"border-{side}:{_BORDER.get(w, _BORDER['t'])}")
+    out += border_css(st.get("bd"))
     return ";".join(out)
 
 
@@ -313,13 +312,11 @@ def render_page(ws: Sheet, title: str, *, embed: bool = False, zoom: float = 1.0
     if embed:
         page_css += f"body.embed .pg{{zoom:{zoom}}}"
     html_pages = "".join(f'<div class="pg"><div class="in">{b}</div></div>' for b in bodies)
-    bar = ('<div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button>'
-           '<button type="button" id="doClose">閉じる</button>'
-           f'<span class="note">{esc(note) if note else ""}印刷ダイアログで用紙(A4・{"横" if setup["landscape"] else "縦"})と'
-           '倍率「100%(既定)」を確認してください。</span></div>')
+    bar = print_bar(f'{esc(note) if note else ""}印刷ダイアログで用紙(A4・{"横" if setup["landscape"] else "縦"})と'
+                    '倍率「100%(既定)」を確認してください。')
     script = ("<script>(function(){var p=document.getElementById('doPrint');if(p)p.addEventListener('click',"
               "function(){window.print();});var c=document.getElementById('doClose');if(c)c.addEventListener("
-              "'click',function(){(window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window'):window.close());});" + FIT_JS + "})();</script>")
+              "'click',function(){" + CLOSE_JS + ";});" + FIT_JS + "})();</script>")
     cls = ' class="embed"' if embed else ""
     return (f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>{esc(title)}</title>'
             f'<style>{BASE_CSS}{CSS}{page_css}</style></head><body{cls}>{bar}{html_pages}{script}</body></html>')

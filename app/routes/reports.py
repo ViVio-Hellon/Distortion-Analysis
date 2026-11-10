@@ -128,10 +128,10 @@ def calib_display(v, r: int, c: int) -> str:
 def report_calibration():
     """VBA の校正記録シートと同じ紙面(B1:AJ40・A4 縦・43%・横は中央)。セルの大きさは変えず、
     入りきらない文字だけ小さくする。列で 2 ページ(表=記録 B〜W・裏=基準値 X〜AJ)。両面印刷で1枚にする。"""
-    from inspection_tool import hyoudai_view
+    from inspection_tool import sheet_view
     with db.reading() as conn:
         s, _ver = cal.load_sheet(conn)
-    return _html(hyoudai_view.render_page(cal.print_sheet(s), "校正記録",
+    return _html(sheet_view.render_page(cal.print_sheet(s), "校正記録",
                                           note="両面印刷(表=記録・裏=基準値で1枚)にしてください。"))
 
 
@@ -181,7 +181,7 @@ def excel_report():
 @bp.get("/report/hyoudai")
 @refusals
 def report_hyoudai():
-    from inspection_tool import hyoudai_service, hyoudai_view
+    from inspection_tool import hyoudai_service, sheet_view
     name = arg("sheet", "表題")
     ws = hyoudai_service.sheet(name)
     zoom = 0.4
@@ -189,7 +189,7 @@ def report_hyoudai():
         zoom = min(1.0, max(0.1, float(arg("zoom", "0.4"))))
     except ValueError:
         pass
-    return _html(hyoudai_view.render_page(ws, name, embed=flag("embed"), zoom=zoom))
+    return _html(sheet_view.render_page(ws, name, embed=flag("embed"), zoom=zoom))
 
 
 # ---------------------------------------------------------------------------
@@ -199,11 +199,11 @@ def report_hyoudai():
 
 @bp.get("/report/checksheet")
 def report_checksheet():
-    from inspection_tool import hyoudai, hyoudai_view
+    from inspection_tool import hyoudai, sheet_view
     ws = hyoudai.template("目視チェックシート", with_page=True)
     zoom = 0.6
     try:
         zoom = min(1.0, max(0.1, float(arg("zoom", "0.6"))))
     except ValueError:
         pass
-    return _html(hyoudai_view.render_page(ws, "目視チェックシート", embed=flag("embed"), zoom=zoom))
+    return _html(sheet_view.render_page(ws, "目視チェックシート", embed=flag("embed"), zoom=zoom))

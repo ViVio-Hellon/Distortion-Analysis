@@ -10,7 +10,7 @@ from typing import Any
 
 from . import vba_compat as vc
 from . import xlsx_io
-from .printing import PageSetup, Report, esc, render
+from .printing import PageSetup, Report, border_css, esc, render
 from .sheet_model import Sheet
 
 MAX_COL = 61
@@ -82,9 +82,6 @@ def to_view(doc: dict[str, Any], version: int) -> dict[str, Any]:
 # 印刷
 # ---------------------------------------------------------------------------
 
-_W = {"t": "1px solid #000", "m": "2px solid #000"}
-
-
 def _cell_css(st: dict[str, Any]) -> str:
     parts = []
     if st.get("fc"):
@@ -99,10 +96,7 @@ def _cell_css(st: dict[str, Any]) -> str:
         parts.append(f"font-size:{st['sz']}pt")
     if st.get("al") == "c":
         parts.append("text-align:center")
-    bd = st.get("bd") or ["", "", "", ""]
-    for side, w in zip(("left", "top", "right", "bottom"), bd):
-        if w:
-            parts.append(f"border-{side}:{_W[w]}")
+    parts += border_css(st.get("bd"))
     if st.get("dg"):
         parts.append("background-image:linear-gradient(to top right,transparent calc(50% - .6px),#000 50%,"
                      "transparent calc(50% + .6px))")
