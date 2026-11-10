@@ -197,11 +197,7 @@ def browser_running() -> Optional[str]:
     """ブラウザ版が動いていれば、その画面の URL(ロックを使わない前の版も見つける)。"""
     from inspection_tool import launch_guard
     info = launch_guard.read_lock()
-    if info is None or not info.port:
-        return None
-    if not launch_guard.is_process_alive(info.pid):
-        return None
-    return info.url if launch_guard.is_our_app(launch_guard.probe_health(info.port, timeout=1.0)) else None
+    return info.url if launch_guard.running(info, timeout=1.0) else None
 
 
 def main() -> int:

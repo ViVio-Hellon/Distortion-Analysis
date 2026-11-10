@@ -195,12 +195,7 @@ def _stop_by_pid(info: lg.LockInfo, res: StopResult, *, force: bool) -> StopResu
 
 
 def _wait_gone(port: int, timeout: float) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if lg.probe_health(port, timeout=0.3) is None:
-            return True
-        time.sleep(0.2)
-    return False
+    return lg.wait_port_closed(port, timeout)
 
 
 def _wait_pid_gone(pid: int, timeout: float) -> bool:

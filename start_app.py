@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import webbrowser
+from typing import Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -196,88 +197,131 @@ def _open(url: str, open_browser: bool) -> None:
         webbrowser.open(url)
 
 
-def start(open_browser: bool = True) -> int:
-    from inspection_tool import config, idle_exit, launch_guard, logging_utils
-    info = config.app_info()
+def _release() -> None:
+    """起動をやめる・終わるときの片付け(待ち受けのロックと、同時起動の錠)。何度呼んでも安全。"""
+    from inspection_tool import instance_lock, launch_guard
+    launch_guard.remove_lock(owner_pid=os.getpid())
+    instance_lock.release()
 
-    # ---- 多重起動の判定: まずロックを取る(取れなかった 2 つ目は合流する) ----
+
+def _join(url: str, message: str, open_browser: bool, note: str = "") -> int:
+    """自分は起動せず、動いているほうの画面を開く。"""
+    _release()
+    print(message, url, *([note] if note else []))
+    _open(url, open_browser)
+    return 0
+
+
+def _claim(open_browser: bool) -> Optional[int]:
+    """起動してよいか決めて、ロックを取る。起動しないなら戻り値(0/1)、起動するなら None。
+
+    判定の順番(変えないこと。tests/test_launch.py・test_desktop.py・desktop_smoke.py が守る):
+      1. 待ち受けのロック(app.lock)… 取れなければ、動いているほうに合流・古い版の入れ替え
+      2. 同時起動の錠(instance.lock)… デスクトップ版が動いていれば止まる
+      3. 前の置き場所(ツールのフォルダの data/)で動いている前の版を止め、データを写す
+      4. ロックを書かない前の版が既定のポートで動いていれば合流する
+    """
+    from inspection_tool import config, instance_lock, launch_guard
+
+    # 1. 多重起動の判定: まずロックを取る(取れなかった 2 つ目は合流する)
     while not launch_guard.try_acquire():
         guard = launch_guard.check_existing()
         if not guard.should_start:
-            print("すでに起動しています。画面を開きます:", guard.url)
             log().info("既存のツールに合流します: %s(%s)", guard.url, guard.reason)
+            print("すでに起動しています。画面を開きます:", guard.url)
             _open(guard.url, open_browser)
-            return 0
+            return 0                                   # ロックは取っていないので片付けない
         log().info("多重起動の判定: %s", guard.reason)
 
-    # ---- デスクトップ版と同時に動かさない(OS のファイルロック。後から開いたほうが止まる) ----
-    from inspection_tool import instance_lock
+    # 2. デスクトップ版と同時に動かさない(OS のファイルロック。後から開いたほうが止まる)
     if not instance_lock.acquire(instance_lock.BROWSER):
         other = instance_lock.holder() or {}
         # ブラウザ版どうし(版の入れ替えで古いほうが終わる途中)なら少し待つ
         if other.get("kind") == instance_lock.DESKTOP or not instance_lock.acquire_wait(instance_lock.BROWSER, 8.0):
-            launch_guard.remove_lock(owner_pid=os.getpid())
+            _release()
             msg = instance_lock.busy_message(other.get("kind", ""), instance_lock.BROWSER)
             log().warning("起動しません: %s", msg.replace("\n", " "))
             instance_lock.show_message(msg)
             return 0
 
-    try:
-        # データをツールのフォルダの外へ移した。前の置き場所で動いているものを止めてから写す
-        legacy = launch_guard.stop_legacy()
-        if not legacy.should_start:
-            launch_guard.remove_lock(owner_pid=os.getpid())
-            print("前の版が動いています。画面を開きます:", legacy.url, f"({legacy.reason})")
-            _open(legacy.url, open_browser)
-            return 0
-        moved = config.migrate_legacy()
-        if moved:
-            log().info("前の版のデータ(%s)を %s へ写しました", moved, config.data_dir())
-        # ロックを書かない前の版が動いていれば、同じ版ならそこへ合流する
-        old = launch_guard.find_unlocked()
-        if old:
-            launch_guard.remove_lock(owner_pid=os.getpid())
-            print("すでに起動しています。画面を開きます:", old)
-            _open(old, open_browser)
-            return 0
-        port = launch_guard.pick_port()
-        if port is None:
-            print("NG: 使えるポートがありません(試した番号:", launch_guard.port_candidates(), ")")
-            launch_guard.remove_lock(owner_pid=os.getpid())
-            return 1
-        from app import create_app
-        app = create_app()
-        srv = AppServer(app, launch_guard.host(), port)
-        app.config["STOP"] = srv.stop
-        thread = srv.run_in_background()
-        started = time.monotonic()
-    except BaseException:
-        launch_guard.remove_lock(owner_pid=os.getpid())
-        raise
+    # 3. データをツールのフォルダの外へ移した。前の置き場所で動いているものを止めてから写す
+    legacy = launch_guard.stop_legacy()
+    if not legacy.should_start:
+        return _join(legacy.url, "前の版が動いています。画面を開きます:", open_browser, f"({legacy.reason})")
+    moved = config.migrate_legacy()
+    if moved:
+        log().info("前の版のデータ(%s)を %s へ写しました", moved, config.data_dir())
 
+    # 4. ロックを書かない前の版が動いていれば、同じ版ならそこへ合流する
+    old = launch_guard.find_unlocked()
+    if old:
+        return _join(old, "すでに起動しています。画面を開きます:", open_browser)
+    return None
+
+
+def _serve():
+    """待ち受けを立てる。立てられなければ戻り値 1(ロックは片付ける)。"""
+    from inspection_tool import launch_guard
+    port = launch_guard.pick_port()
+    if port is None:
+        print("NG: 使えるポートがありません(試した番号:", launch_guard.port_candidates(), ")")
+        _release()
+        return None
+    from app import create_app
+    app = create_app()
+    srv = AppServer(app, launch_guard.host(), port)
+    app.config["STOP"] = srv.stop
+    return app, srv, port, srv.run_in_background()
+
+
+def _run(app, srv, port: int, thread, info: dict, open_browser: bool) -> None:
+    """待ち受けが始まってから: ロックにポートとトークンを書き、見張りを付けて、止まるまで待つ。"""
+    from inspection_tool import idle_exit, launch_guard, logging_utils
+    # 待ち受けが始まってからポートとトークンを書く(先に書くと、失敗したロックが残る)
+    launch_guard.write_lock(port, app.config["TOKEN"])
+    pres = app.config["PRESENCE"]
+    idle_exit.install(lambda: srv.stop("自動終了(画面が閉じられた・放置)"), lambda: pres.busy > 0,
+                      idle_sec=float(info.get("idle_exit_seconds", idle_exit.IDLE_SEC)))
+    stop_watch = threading.Event()
+    logging_utils.watch_running(stop_watch)          # 走ったままの処理(30秒・3分・10分)を知らせる
+    try:   # 外から止められた(タスクの終了など)ときも、ロックを消してから終わる
+        signal.signal(signal.SIGTERM, lambda *_a: srv.stop("外から停止(SIGTERM)"))
+    except (ValueError, OSError):
+        pass
+    print("起動しました:", srv.url)
+    _log_start(srv, info)
+    _open(srv.url, open_browser)
     try:
-        # 待ち受けが始まってからポートとトークンを書く(先に書くと、失敗したロックが残る)
-        launch_guard.write_lock(port, app.config["TOKEN"])
-        pres = app.config["PRESENCE"]
-        idle_exit.install(lambda: srv.stop("自動終了(画面が閉じられた・放置)"), lambda: pres.busy > 0,
-                          idle_sec=float(info.get("idle_exit_seconds", idle_exit.IDLE_SEC)))
-        stop_watch = threading.Event()
-        logging_utils.watch_running(stop_watch)          # 走ったままの処理(30秒・3分・10分)を知らせる
-        try:   # 外から止められた(タスクの終了など)ときも、ロックを消してから終わる
-            signal.signal(signal.SIGTERM, lambda *_a: srv.stop("外から停止(SIGTERM)"))
-        except (ValueError, OSError):
-            pass
-        print("起動しました:", srv.url)
-        _log_start(srv, info)
-        _open(srv.url, open_browser)
-        try:
-            _hold_until_stopped(srv, thread)
-        except KeyboardInterrupt:          # start.bat で Ctrl+C
-            srv.stop("Ctrl+C")
-            _hold_until_stopped(srv, thread)
+        _hold_until_stopped(srv, thread)
+    except KeyboardInterrupt:          # start.bat で Ctrl+C
+        srv.stop("Ctrl+C")
+        _hold_until_stopped(srv, thread)
+
+
+def start(open_browser: bool = True) -> int:
+    """ブラウザ版の起動: 起動してよいか決める → 待ち受けを立てる → 止まるまで動かす。
+
+    ロックを取ったあとは、どこで終わっても _release() で片付ける(待ち受けのロックと同時起動の錠)。
+    """
+    from inspection_tool import config
+    info = config.app_info()
+    decided = _claim(open_browser)
+    if decided is not None:
+        return decided
+    try:
+        served = _serve()
+    except BaseException:
+        _release()
+        raise
+    if served is None:
+        return 1
+    app, srv, port, thread = served
+    started = time.monotonic()
+    try:
+        _run(app, srv, port, thread, info, open_browser)
         return 0
     finally:
-        launch_guard.remove_lock(owner_pid=os.getpid())
+        _release()
         _log_end(srv, started)
 
 

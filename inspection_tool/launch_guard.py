@@ -265,6 +265,28 @@ def pick_port() -> Optional[int]:
     return None
 
 
+def running(info: Optional[LockInfo], *, timeout: float = HEALTH_TIMEOUT_SEC) -> Optional[dict]:
+    """ロックの持ち主が「このツールとして」動いていれば /api/health の中身。動いていなければ None。
+
+    PID が居るだけでは信じない(PC の再起動で番号が別のプログラムに使い回される)。
+    そのポートに問い合わせて、このツール(app_id)が答えたときだけ「動いている」とする。
+    """
+    if info is None or not info.port or not is_process_alive(info.pid):
+        return None
+    h = probe_health(info.port, timeout=timeout)
+    return h if is_our_app(h) else None
+
+
+def wait_port_closed(port: int, timeout: float) -> bool:
+    """そのポートでこのツールが答えなくなるまで待つ。上限までに閉じれば True。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if probe_health(port, timeout=0.3) is None:
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def find_unlocked() -> Optional[str]:
     """ロックを書かない前の版が既定のポートで動いていないか。同じ版ならその URL。"""
     port = base_port()
@@ -304,10 +326,10 @@ def check_existing() -> GuardResult:
         log.info("pid=%s は居るが port %s はこのツールではありません", info.pid, info.port)
         remove_lock(expect=info)
         return GuardResult(True, reason="ロックのプロセスは別物")
-    running, mine = str(health.get("version", "")), config.version()
-    if running and running != mine:
-        return _replace_stale(info, running, mine)
-    log.info("すでに起動しています(pid=%s port=%s 版=%s)。合流します", info.pid, info.port, running)
+    running_ver, mine = str(health.get("version", "")), config.version()
+    if running_ver and running_ver != mine:
+        return _replace_stale(info, running_ver, mine)
+    log.info("すでに起動しています(pid=%s port=%s 版=%s)。合流します", info.pid, info.port, running_ver)
     return GuardResult(False, url=info.url, reason="同じツールが起動中")
 
 
@@ -332,20 +354,17 @@ def _wait_for_starting(info: LockInfo) -> GuardResult:
     return GuardResult(True, reason="起動中のまま応答がない")
 
 
-def _replace_stale(info: LockInfo, running: str, mine: str) -> GuardResult:
+def _replace_stale(info: LockInfo, running_ver: str, mine: str) -> GuardResult:
     """違う版が動いている。終わらせてから立て直す(処理中なら止めずに合流)。"""
-    log.warning("動いているのは別の版です(動作中=%s / ファイル=%s)。古いほうを終わらせます", running, mine)
+    log.warning("動いているのは別の版です(動作中=%s / ファイル=%s)。古いほうを終わらせます", running_ver, mine)
     if not request_shutdown(info.port, info.token):
-        return GuardResult(False, url=info.url, reason=f"別の版({running})が処理中なので止めません")
-    deadline = time.monotonic() + REPLACE_WAIT_SEC
-    while time.monotonic() < deadline:
-        if probe_health(info.port, timeout=0.3) is None:
-            remove_lock(expect=info)
-            log.info("古い版(%s)を終わらせました", running)
-            return GuardResult(True, reason=f"別の版({running})を終わらせた")
-        time.sleep(0.2)
+        return GuardResult(False, url=info.url, reason=f"別の版({running_ver})が処理中なので止めません")
+    if wait_port_closed(info.port, REPLACE_WAIT_SEC):
+        remove_lock(expect=info)
+        log.info("古い版(%s)を終わらせました", running_ver)
+        return GuardResult(True, reason=f"別の版({running_ver})を終わらせた")
     log.warning("古い版が %.0f秒 で終わりませんでした。合流します", REPLACE_WAIT_SEC)
-    return GuardResult(False, url=info.url, reason=f"別の版({running})が終わらない")
+    return GuardResult(False, url=info.url, reason=f"別の版({running_ver})が終わらない")
 
 
 def legacy_lock_path() -> str:
@@ -362,16 +381,13 @@ def stop_legacy() -> GuardResult:
     if os.path.normcase(path) == os.path.normcase(lock_path()):
         return GuardResult(True, reason="同じ置き場所")
     info = read_lock(path)
-    if info is None or not is_process_alive(info.pid) or not is_our_app(probe_health(info.port)):
+    if running(info) is None:
         return GuardResult(True, reason="前の置き場所で動いているものはない")
     log.warning("前の置き場所(%s)のロックで動いているツールがあります。終了を頼みます", path)
     if not request_shutdown(info.port, info.token):
         return GuardResult(False, url=info.url, reason="前の版が処理中なので止めません")
-    deadline = time.monotonic() + REPLACE_WAIT_SEC
-    while time.monotonic() < deadline:
-        if probe_health(info.port, timeout=0.3) is None:
-            return GuardResult(True, reason="前の版を終わらせた")
-        time.sleep(0.2)
+    if wait_port_closed(info.port, REPLACE_WAIT_SEC):
+        return GuardResult(True, reason="前の版を終わらせた")
     return GuardResult(False, url=info.url, reason="前の版が終わらない")
 
 
