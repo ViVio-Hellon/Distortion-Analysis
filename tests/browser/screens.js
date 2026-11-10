@@ -89,6 +89,25 @@ const qs = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v
     return { errors, rows, font };
   });
 
+  // 5. フォルダだけ新しい版に入れ替わったら、画面の上に「起動し直してください」が出る(同じ版なら出ない)
+  await flow("古い版の知らせ", async () => {
+    const same = await open("/lots");
+    await same.page.waitForTimeout(1200);
+    const quiet = !(await same.page.locator("#offline").isVisible());
+    await same.page.close();
+    const page = await context.newPage();
+    await page.route("**/api/alive", async (route) => {
+      const r = await route.fetch();
+      const j = await r.json();
+      await route.fulfill({ response: r, json: { ...j, file_version: "9.9.9" } });
+    });
+    await page.goto(job.base + "/lots", { waitUntil: "load" });
+    await page.locator("#offline").waitFor({ state: "visible", timeout: 8000 });
+    const text = await page.locator("#offlineText").textContent();
+    await page.close();
+    return { errors: [], quiet, text };
+  });
+
   await browser.close();
   process.stdout.write(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

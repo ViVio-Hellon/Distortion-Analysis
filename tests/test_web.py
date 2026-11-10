@@ -64,6 +64,18 @@ class 安全(WebBase):
         self.assertEqual(r.status_code, 200)
 
 
+class 版の入れ替え(WebBase):
+    def test_心拍は動いている版とファイルの版を返す(self):
+        from unittest import mock
+        from inspection_tool import config
+        h = {"Host": "127.0.0.1"}
+        j = self.c.post("/api/alive", json={"screen_id": "a"}, headers=h).get_json()
+        self.assertEqual(j["version"], j["file_version"])
+        with mock.patch.object(config, "version", return_value="9.9.9"):      # フォルダだけ新しい版に上書きした
+            j = self.c.post("/api/alive", json={"screen_id": "a"}, headers=h).get_json()
+        self.assertEqual((j["version"] != "9.9.9", j["file_version"]), (True, "9.9.9"))
+
+
 class 画面(WebBase):
     def test_各画面が開く(self):
         for path in ("/lots", "/analysis", "/got", "/calibration", "/zeropoint", "/settings", "/report", "/hiki"):

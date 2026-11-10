@@ -79,6 +79,15 @@ function showStale() {
   const el = document.getElementById("offline"); if (el) el.hidden = false;
 }
 
+// ツールのフォルダを新しい版に入れ替えたのに、古い版が動いたまま(「直したのに変わっていない」の元)
+function showNewVersion(running, file) {
+  if (staleToken) return;
+  staleToken = true;
+  const t = document.getElementById("offlineText");
+  if (t) t.textContent = `新しい版(VER${file})のファイルが入っていますが、動いているのは古い版(VER${running})です。「終了」してから起動し直してください。`;
+  const el = document.getElementById("offline"); if (el) el.hidden = false;
+}
+
 // ---- 選択中のロット・板(URL が優先、なければこのブラウザに残した値) ----
 const CTX_KEY = "aim.ctx";
 export function getCtx() {
@@ -178,6 +187,7 @@ function alive(body) {
       if (misses >= MISSES_BEFORE_OFFLINE) showOffline(false);
       misses = 0;
       if (j && j.token_ok === false) showStale();
+      else if (j && j.version && j.file_version && j.version !== j.file_version) showNewVersion(j.version, j.file_version);
     })
     .catch(() => { if (++misses >= MISSES_BEFORE_OFFLINE) showOffline(true); });
 }

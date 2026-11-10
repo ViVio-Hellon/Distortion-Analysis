@@ -40,10 +40,13 @@ def alive():
         visible=false  … 裏に回った(心拍が途切れても落とさない)
         それ以外       … ふつうの心拍
     返す token_ok は、ヘッダのトークンがいまのプロセスのものか(ツールが起動し直されていれば false)。
+    version は動いている版、file_version はツールのフォルダの版(違えば、画面が「起動し直してください」と出す)。
     """
     body = request.get_json(silent=True, force=True) or {}
     tok = request.headers.get("X-Tool-Token")
-    out = {"ok": True, "watching": False}
+    # 動いている版と、いまツールのフォルダにある版(上書きしたのに古いほうが動いている、を画面で知らせる)
+    out = {"ok": True, "watching": False, "version": current_app.config.get("VERSION", ""),
+           "file_version": config.version()}
     if tok is not None:
         out["token_ok"] = tok == current_app.config["TOKEN"]
     watch = idle_exit.get()

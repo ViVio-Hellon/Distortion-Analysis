@@ -4,6 +4,7 @@
 - 歪・板厚: 対象板データ抽出 → 歪の表 → 板厚タブ(色のグラデーション。板厚合わせは無い)
 - 校正記録: 校正値Load で日付の行に数値 → 判定Only → 校正値Save で保存(利用者の指示の順)
 - 帳票: 帳票出力 → 表が出て、印刷・Excel が押せる
+- ツールのフォルダだけ新しい版になったら、画面の上に「起動し直してください」が出る
 
 ツールを本当に 127.0.0.1 で待ち受けさせて、Chromium から開く。Node.js の Playwright が無い所では飛ばす。
 """
@@ -78,6 +79,13 @@ class 画面の操作(WebBase):
         f = self.flow("帳票")
         self.assertGreater(f["rows"], 10)
         self.assertIn("Meiryo UI", f["font"])
+
+    def test_古い版が動いていたら知らせる(self):
+        f = self.flow("古い版の知らせ")
+        self.assertTrue(f["quiet"], "同じ版なら何も出さない")
+        self.assertIn("新しい版(VER9.9.9)", f["text"])
+        self.assertIn(f"古い版(VER{config.version()})", f["text"])
+        self.assertIn("起動し直してください", f["text"])
 
 
 if __name__ == "__main__":
