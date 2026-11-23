@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import sqlite3
-from typing import Any
+from typing import Any, Optional
 
 from . import calibration as cal
 from . import db, got_correction, nas_data, settings
@@ -91,9 +91,10 @@ def calib_load(folder: str, lot: str, plate: str, test_mode: bool, today: dt.dat
     out: dict[str, Any] = {"message": "出力OK", "file": kfile, "row": None}
 
     def _do(conn: sqlite3.Connection) -> None:
-        _set_meta_json(conn, META_KOUSEI, obj)
         s, cur = cal.load_sheet(conn)
         out["row"] = cal.transfer(s, cal.LoadedData(data_cells, cells))   # 数値を日付の行にセット
+        obj["row"] = out["row"]          # どの行へ入れたか(入れ直しの既定の日を決めるのに使う)
+        _set_meta_json(conn, META_KOUSEI, obj)
         if out["row"] is not None:
             cal.store_sheet(conn, s, cur)
     db.write(_do)
@@ -103,10 +104,30 @@ def calib_load(folder: str, lot: str, plate: str, test_mode: bool, today: dt.dat
 def calib_state() -> dict:
     with db.reading() as conn:
         s, ver = cal.load_sheet(conn)
-    return {"sheet": s.to_doc(), "version": ver, "loaded": data_sheet_info(), "settings": calib_settings_info(s)}
+    loaded = data_sheet_info()
+    return {"sheet": s.to_doc(), "version": ver, "loaded": loaded,
+            "settings": calib_settings_info(s, loaded.get("kousei"), dt.date.today())}
 
 
-def calib_settings_info(s: "cal.CalibSheet") -> dict:
+def rebase_day(s: "cal.CalibSheet", kousei: Optional[dict], today: dt.date) -> int:
+    """「＋ 入れ直す」の既定の日(新しい校正板の寸法を何日の行から使うか)。
+
+    今日 校正値Load した行が、まだ最後の行のまま残っていれば、その日(これから判定する行)。
+    手順が「校正値Load → 入れ直す → 判定Only」なので、翌日にすると今日の行に新しい値が効かない。
+    今日まだ Load していなければ、次に記録が入る日(前の日の行は前の寸法のまま)。
+    """
+    last = s.last_row(3)
+    k = kousei or {}
+    loaded_today = str(k.get("at", ""))[:10] == today.isoformat()
+    if loaded_today and k.get("row") == last and last >= cal.FIRST_ROW:
+        day = last - 8
+    else:
+        day = last - 7
+    return min(31, max(1, day))
+
+
+def calib_settings_info(s: "cal.CalibSheet", kousei: Optional[dict] = None,
+                        today: Optional[dt.date] = None) -> dict:
     """画面の「判定の基準値」に出すもの(セル番地・名前・許容差・欠けているもの)。"""
     return {
         "touch": [{"name": name, "label": lbl, "human": cal.HUMAN_REFS[name], "true12": cal.TRUE12_REFS[name],
@@ -118,7 +139,7 @@ def calib_settings_info(s: "cal.CalibSheet") -> dict:
         # 校正板の寸法の組(日ごとに入れ直したもの)と、各行に効いている組
         "baselines": cal.baselines(s),
         "row_sets": {str(r): i for r, i in cal.row_baselines(s).items()},
-        "next_day": min(31, max(1, s.last_row(3) - 7)),     # 次に記録が入る日(入れ直しの既定)
+        "next_day": rebase_day(s, kousei, today or dt.date.today()),     # 入れ直しの既定の日
     }
 
 

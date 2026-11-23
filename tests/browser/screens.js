@@ -70,12 +70,16 @@ const qs = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v
     await page.click("#btnLoad");
     const load = await lastToast(page, "日の行に数値をセット");
     const c9 = await page.locator('#records input[data-ref="C9"]').first().evaluate((e) => e.value ?? e.textContent).catch(() => "");
+    // 今日の行(1日)はもう①の組の範囲: 組を足さずに「この組の値を直して」と知らせる
+    await page.click(".bchip.add");
+    const rebase = await lastToast(page, "日の行は");
+    const chips = await page.locator(".bchip:not(.add)").count();
     await page.click("#btnJudge");
     const judge = await lastToast(page, "判定しました");
     await page.click("#btnSave");
     const save = await lastToast(page, "保存");
     await page.close();
-    return { errors, load, judge, save, c9 };
+    return { errors, load, judge, save, c9, rebase, chips };
   });
 
   // 4. 帳票: 帳票出力 → 表が出る → 印刷・Excel のボタンが押せる

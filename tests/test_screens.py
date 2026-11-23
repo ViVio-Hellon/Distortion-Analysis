@@ -76,6 +76,9 @@ class 画面の操作(WebBase):
         self.assertEqual(f["c9"], "1528.5", "Load した時点で、日付の行に数値が入っている")
         self.assertIn("保存", f["save"])
         self.assertNotIn("転記", f["save"], "Save は保存だけ(数値のセットは Load)")
+        # Load した今日の行(1日)は①の組の範囲。入れ直すと日が重なるので、組を足さずに①を直すよう知らせる
+        self.assertIn("1日の行は ①", f["rebase"])
+        self.assertEqual(f["chips"], 1)
 
     def test_帳票出力(self):
         f = self.flow("帳票")

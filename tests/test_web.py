@@ -224,6 +224,50 @@ class 校正記録(WebBase):
         old = self.post("/api/calib/judge", {"version": st["version"]})
         self.assertEqual(old.status_code, 409)
 
+    def test_Loadしたあとに入れ直すと今日の行から新しい値で判定する(self):
+        """利用者の指摘: Load → 入れ直す → 判定Only で、新しい値が効かず①の値で判定し続けた。
+        入れ直しの既定が「最後の行の翌日」だったため。今日 Load した行があれば、その日から使う。"""
+        from inspection_tool import calibration as cal
+        today = dt.date.today()
+        kfolder = os.path.join(self.kousei, today.strftime("%Y%m%d") + "_130000")
+        os.makedirs(kfolder, exist_ok=True)
+        with open(os.path.join(kfolder, os.path.basename(kfolder) + "_KOUSEI.csv"), "w", encoding="cp932", newline="") as f:
+            f.write("HIZUMI\r\n40.022,10.137\r\n0.022,10.053,15.07\r\n-0.007,10.021,15.013\r\n")
+        st = self.get("/api/calib").get_json()
+        st = self.post("/api/calib/clear", {"version": st["version"]}).get_json()
+        # 1〜4日の記録(①の寸法 1600 で判定するので、巾1 1528.5 は外れる)
+        cells = {f"C{r}": "1528.5" for r in range(9, 13)}
+        st = self.post("/api/calib/edit", {"version": st["version"], "cells": cells}).get_json()
+        one = {"from": 1, "human": {n: 1600 for n in cal.NAMES}, "true12": {n: 1600 for n in cal.NAMES}, "memo": ""}
+        st = self.post("/api/calib/baselines", {"version": st["version"], "baselines": [one]}).get_json()
+        self.assertEqual(st["settings"]["next_day"], 5, "Load 前は、次に記録が入る日(5日)")
+        st = self.post("/api/calib/load", TEST_LOT).get_json()
+        self.assertEqual(st["row"], 13)                     # 5日の行に入った
+        self.assertEqual(st["settings"]["next_day"], 5, "Load したあとも、今日の行(5日)から使う")
+        # 5日から新しい寸法(巾1 1528.5 に合う値)を入れて判定
+        two = {"from": 5, "human": {n: 1528.5 for n in cal.NAMES}, "true12": {n: 1528.5 for n in cal.NAMES}, "memo": "気温"}
+        st = self.post("/api/calib/baselines", {"version": st["version"], "baselines": [one, two]}).get_json()
+        self.assertEqual(st["settings"]["row_sets"]["13"], 1, "5日の行は新しい組")
+        self.assertEqual(st["settings"]["row_sets"]["12"], 0, "4日の行は前の組のまま")
+        r = self.post("/api/calib/judge", {"version": st["version"]})
+        if r.status_code == 422:                            # レーザーの基準値が無い試験データでは判定できない
+            self.skipTest(r.get_json()["error"]["message"])
+        v = r.get_json()["sheet"]["values"]
+        self.assertEqual(v["D13"], "○", "5日の行は新しい寸法で判定して ○")
+        self.assertEqual(v["D12"], -71.0, "4日の行は①の寸法のまま判定(外れの量)")
+
+    def test_入れ直しの既定は今日Loadしたときだけその日(self):
+        from inspection_tool import calib_service as cs
+        from inspection_tool import calibration as cal
+        s = cal.blank_sheet()
+        for r in range(9, 14):
+            s.set(r, 3, 1528.5)
+        today = dt.date(2026, 11, 23)
+        self.assertEqual(cs.rebase_day(s, None, today), 6, "Load していなければ次の日")
+        self.assertEqual(cs.rebase_day(s, {"row": 13, "at": "2026-11-23 08:00:00"}, today), 5, "今日 Load した行が最後")
+        self.assertEqual(cs.rebase_day(s, {"row": 13, "at": "2026-11-22 08:00:00"}, today), 6, "昨日の Load は関係ない")
+        self.assertEqual(cs.rebase_day(s, {"row": 12, "at": "2026-11-23 08:00:00"}, today), 6, "そのあと別の行が入った")
+
     def test_当日の校正フォルダがなければ中止(self):
         shutil.rmtree(self.kousei)
         os.makedirs(self.kousei)

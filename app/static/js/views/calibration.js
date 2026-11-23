@@ -98,8 +98,14 @@ function renderSettings() {
       `${mark(i)} ${x.from}日〜`)),
     el("button", { type: "button", class: "bchip add", title: "その日の気温に合った校正板の寸法を入れ直す", onclick: () => {
       const last = draft[draft.length - 1];
-      const day = Math.min(31, Math.max(set.next_day, Number(last.from) + 1));
-      draft.push({ from: day, human: { ...last.human }, true12: { ...last.true12 }, memo: "" });
+      // 既定の日: 今日 校正値Load した行があればその日(これから判定する行)、なければ次に記録が入る日
+      if (set.next_day <= Number(last.from)) {
+        // その日はもう最後の組の範囲。組を足すと日が重なるので、その組の値を直してもらう
+        sel = draft.length - 1; renderSettings();
+        toast(`${set.next_day}日の行は ${mark(sel)}(${last.from}日〜)の組で判定します。この組の値を直して「保存して判定」を押してください`, "warn");
+        return;
+      }
+      draft.push({ from: set.next_day, human: { ...last.human }, true12: { ...last.true12 }, memo: "" });
       sel = draft.length - 1; dirty = true; renderSettings();
     } }, "＋ 入れ直す"));
   const fromInput = el("input", { type: "number", min: 1, max: 31, class: "from", value: b.from, ...(sel === 0 ? { disabled: "", title: "1つ目は 1日から" } : {}) });
