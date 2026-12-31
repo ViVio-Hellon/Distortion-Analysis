@@ -162,6 +162,14 @@ def steps(d: dict):
     yield P("旧ブック(無い)", "/api/import/workbook", {"path": d["NAS"] + "/無い.xlsm"})
     yield G("フォルダを見る", "/api/fs/list", {"path": nas})
     yield G("フォルダを見る(csv)", "/api/fs/list", {"path": nas, "ext": ".csv"})
+    # ---- 画面の覚え(localStorage の値を DB にも) ----
+    yield G("画面の覚え(前)", "/api/ui-state")
+    yield P("画面の覚え 書く", "/api/ui-state", {"key": "aim.ctx", "value": '{"folder":"117","lot":"H573N50 N68544B 00000000"}'})
+    yield P("画面の覚え 書く(明暗)", "/api/ui-state", {"key": "aim.theme", "value": "dark"})
+    yield P("画面の覚え 消す", "/api/ui-state", {"key": "aim.theme", "value": None})
+    yield P("画面の覚え(違う名前)", "/api/ui-state", {"key": "other", "value": "x"})
+    yield P("画面の覚え(文字でない)", "/api/ui-state", {"key": "aim.x", "value": 3})
+    yield G("画面の覚え(後)", "/api/ui-state")
     # ---- 仕掛台帳(sqlite3) ----
     yield P("設定: 仕掛台帳", "/api/settings", {"values": {"shikake_db_dir": d["SHIKAKE_DB"], "shikake_source": "online"}})
     yield G("仕掛台帳 参照先", "/api/shikake/probe")

@@ -24,6 +24,8 @@ pub fn dispatch(app: &App, ctx: &Ctx) -> ApiResult {
         ("GET", "/diag") => Ok(crate::pages::diag(app)),
         ("GET", "/viewer/embed") => Ok(crate::pages::viewer_embed(ctx)),
         // ---- 設定・フォルダ ----
+        ("GET", "/api/ui-state") => Ok(ui_state_get()),
+        ("POST", "/api/ui-state") => Ok(ui_state_set(ctx)),
         ("GET", "/api/settings") => settings_get(),
         ("POST", "/api/settings") => settings_save(ctx),
         ("GET", "/api/fs/list") => fs_list(ctx),
@@ -66,13 +68,13 @@ fn alive(app: &App, ctx: &Ctx) -> Resp {
         out["watching"] = json!(true);
         let truthy = |k: &str| b.get(k).map(crate::pyval::truthy).unwrap_or(false);
         if truthy("leaving") {
-            crate::control::beat(app, &screen, None, true);
+            crate::screens::beat(app, &screen, None, true);
         } else if truthy("resumed") {
-            crate::control::beat(app, &screen, Some(b.get("visible") != Some(&Value::Bool(false))), false);
+            crate::screens::beat(app, &screen, Some(b.get("visible") != Some(&Value::Bool(false))), false);
         } else if b.get("visible") == Some(&Value::Bool(false)) {
-            crate::control::beat(app, &screen, Some(false), false);
+            crate::screens::beat(app, &screen, Some(false), false);
         } else {
-            crate::control::beat(app, &screen, if crate::pyval::truthy(b.get("visible").unwrap_or(&Value::Null)) { Some(true) } else { None }, false);
+            crate::screens::beat(app, &screen, if crate::pyval::truthy(b.get("visible").unwrap_or(&Value::Null)) { Some(true) } else { None }, false);
         }
         if let Some(d) = b.get("dirty") {
             if let Some(s) = app.screens.lock().unwrap().get_mut(&screen) {
@@ -80,6 +82,10 @@ fn alive(app: &App, ctx: &Ctx) -> Resp {
             }
         }
     }
+        // 連携契約: 画面ごとの「保存していない変更」と生存の合図
+        let (dirty, hidden) = app.screens.lock().unwrap().get(&screen).map(|s| (s.dirty, !s.visible)).unwrap_or((false, false));
+        let leaving = b.get("leaving").map(crate::pyval::truthy).unwrap_or(false);
+        crate::contract::client_report(&screen, dirty, leaving, hidden);
     Resp::json(200, &out)
 }
 
@@ -162,4 +168,45 @@ fn fs_list(ctx: &Ctx) -> ApiResult {
     let head: String = path.chars().take(3).collect();
     let parent = if trimmed != head { crate::pypath::dirname(trimmed) } else { String::new() };
     ok(json!({"path": path, "parent": parent, "dirs": dirs, "files": files}))
+}
+
+/// 画面の覚え(localStorage の "aim." の値)。ブラウザ版はポートが毎回変わり localStorage が消えるため、DB にも置く
+const UI_STATE: &str = "ui_state";
+
+fn ui_values(conn: &rusqlite::Connection) -> rusqlite::Result<serde_json::Map<String, Value>> {
+    Ok(crate::db::get_meta(conn, UI_STATE)?.and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default())
+}
+
+fn ui_state_get() -> Resp {
+    match crate::db::reading(ui_values) {
+        Ok(v) => Resp::json(200, &json!({"values": v})),
+        Err(e) => Resp::json(500, &json!({"error": {"code": "unexpected", "message": format!("処理中にエラーが起きました。{e}")}})),
+    }
+}
+
+fn ui_state_set(ctx: &Ctx) -> Resp {
+    let key = ctx.body_get("key");
+    let key = if crate::pyval::truthy(&key) { crate::pyval::py_str(&key) } else { String::new() };
+    let value = ctx.body_get("value");
+    let ok_value = match &value {
+        Value::Null => true,
+        Value::String(s) => s.chars().count() <= 20000,
+        _ => false,
+    };
+    if !key.starts_with("aim.") || key.chars().count() > 64 || !ok_value {
+        return Resp::json(400, &json!({"error": {"code": "bad_value", "message": "覚えておく値が正しくありません"}}));
+    }
+    let r = crate::db::write(|conn| {
+        let mut v = ui_values(conn)?;
+        if value.is_null() {
+            v.shift_remove(&key);
+        } else {
+            v.insert(key.clone(), value.clone());
+        }
+        crate::db::set_meta(conn, UI_STATE, &crate::pyjson::dumps(&Value::Object(v)))
+    });
+    match r {
+        Ok(()) => Resp::json(200, &json!({"ok": true})),
+        Err(_) => Resp::json(500, &json!({"error": {"code": "unexpected", "message": "処理中にエラーが起きました。"}})),
+    }
 }

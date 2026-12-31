@@ -1,6 +1,4 @@
-# AIM検査データツール デスクトップ版の外枠(Rust/Tauri)。業務の処理は Python(`bridge.py`)が持つ。
-# ここが持つのは: 窓・Python の起動と監視・多重起動とブラウザ版との同時起動の防止・終了の確認・帳票の窓。
-# 詳しくは docs/デスクトップ版.md
+# AIM検査データツール(exe は1つ。デスクトップ版の窓と --browser のブラウザ版)。業務の処理は core/(aim-core)。
 [package]
 name = "aim-inspection-desktop"
 version = "1.5.7"
@@ -26,6 +24,11 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+aim-core = { path = "../core" }
+webbrowser = "1"
+
+[dev-dependencies]
+tempfile = "3"
 
 [profile.release]
 opt-level = "s"

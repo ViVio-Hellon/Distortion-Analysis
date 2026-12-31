@@ -56,7 +56,7 @@ pub const READS: &[(&str, &str)] = &[
     ("GET /report/hyoudai", "表題・積合せ票の印刷ページ"),
 ];
 
-pub const QUIET: [&str; 3] = ["/api/alive", "/api/health", "/api/plate/image"];
+pub const QUIET: [&str; 4] = ["/api/alive", "/api/health", "/api/plate/image", "/api/ui-state"];
 const SECRET: [&str; 3] = ["pass", "token", "secret"];
 const LONG: usize = 80;
 

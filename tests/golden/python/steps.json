@@ -247906,6 +247906,127 @@
  },
  {
   "i": 119,
+  "name": "画面の覚え(前)",
+  "method": "GET",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": null,
+  "token": true,
+  "status": 200,
+  "content_type": "application/json",
+  "json": {
+   "values": {}
+  }
+ },
+ {
+  "i": 120,
+  "name": "画面の覚え 書く",
+  "method": "POST",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": {
+   "key": "aim.ctx",
+   "value": "{\"folder\":\"117\",\"lot\":\"H573N50 N68544B 00000000\"}"
+  },
+  "token": true,
+  "status": 200,
+  "content_type": "application/json",
+  "json": {
+   "ok": true
+  }
+ },
+ {
+  "i": 121,
+  "name": "画面の覚え 書く(明暗)",
+  "method": "POST",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": {
+   "key": "aim.theme",
+   "value": "dark"
+  },
+  "token": true,
+  "status": 200,
+  "content_type": "application/json",
+  "json": {
+   "ok": true
+  }
+ },
+ {
+  "i": 122,
+  "name": "画面の覚え 消す",
+  "method": "POST",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": {
+   "key": "aim.theme",
+   "value": null
+  },
+  "token": true,
+  "status": 200,
+  "content_type": "application/json",
+  "json": {
+   "ok": true
+  }
+ },
+ {
+  "i": 123,
+  "name": "画面の覚え(違う名前)",
+  "method": "POST",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": {
+   "key": "other",
+   "value": "x"
+  },
+  "token": true,
+  "status": 400,
+  "content_type": "application/json",
+  "json": {
+   "error": {
+    "code": "bad_value",
+    "message": "覚えておく値が正しくありません"
+   }
+  }
+ },
+ {
+  "i": 124,
+  "name": "画面の覚え(文字でない)",
+  "method": "POST",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": {
+   "key": "aim.x",
+   "value": 3
+  },
+  "token": true,
+  "status": 400,
+  "content_type": "application/json",
+  "json": {
+   "error": {
+    "code": "bad_value",
+    "message": "覚えておく値が正しくありません"
+   }
+  }
+ },
+ {
+  "i": 125,
+  "name": "画面の覚え(後)",
+  "method": "GET",
+  "path": "/api/ui-state",
+  "query": null,
+  "body": null,
+  "token": true,
+  "status": 200,
+  "content_type": "application/json",
+  "json": {
+   "values": {
+    "aim.ctx": "{\"folder\":\"117\",\"lot\":\"H573N50 N68544B 00000000\"}"
+   }
+  }
+ },
+ {
+  "i": 126,
   "name": "設定: 仕掛台帳",
   "method": "POST",
   "path": "/api/settings",
@@ -248312,7 +248433,7 @@
   }
  },
  {
-  "i": 120,
+  "i": 127,
   "name": "仕掛台帳 参照先",
   "method": "GET",
   "path": "/api/shikake/probe",
@@ -248391,7 +248512,7 @@
   }
  },
  {
-  "i": 121,
+  "i": 128,
   "name": "仕掛台帳 取り込み",
   "method": "POST",
   "path": "/api/shikake/import",
@@ -248461,7 +248582,7 @@
   }
  },
  {
-  "i": 122,
+  "i": 129,
   "name": "仕掛台帳 状態",
   "method": "GET",
   "path": "/api/shikake/status",
@@ -248542,7 +248663,7 @@
   }
  },
  {
-  "i": 123,
+  "i": 130,
   "name": "仕掛台帳 ロット",
   "method": "GET",
   "path": "/api/shikake/lot",
@@ -248680,7 +248801,7 @@
   }
  },
  {
-  "i": 124,
+  "i": 131,
   "name": "仕掛台帳 一覧 引当",
   "method": "GET",
   "path": "/api/shikake/list",
@@ -249552,7 +249673,7 @@
   }
  },
  {
-  "i": 125,
+  "i": 132,
   "name": "仕掛台帳 一覧 オーダー",
   "method": "GET",
   "path": "/api/shikake/list",
@@ -249756,7 +249877,7 @@
   }
  },
  {
-  "i": 126,
+  "i": 133,
   "name": "設定: 自動(台帳なし→テキスト)",
   "method": "POST",
   "path": "/api/settings",
@@ -250163,7 +250284,7 @@
   }
  },
  {
-  "i": 127,
+  "i": 134,
   "name": "仕掛 取り込み(自動)",
   "method": "POST",
   "path": "/api/shikake/import",
@@ -250196,7 +250317,7 @@
   }
  },
  {
-  "i": 128,
+  "i": 135,
   "name": "仕掛 状態(自動)",
   "method": "GET",
   "path": "/api/shikake/status",
@@ -250268,7 +250389,7 @@
   }
  },
  {
-  "i": 129,
+  "i": 136,
   "name": "旧ブック 取り込み",
   "method": "POST",
   "path": "/api/import/workbook",
@@ -250286,7 +250407,7 @@
   }
  },
  {
-  "i": 130,
+  "i": 137,
   "name": "GOT 値(取り込み後)",
   "method": "GET",
   "path": "/api/got/values",
@@ -250350,7 +250471,7 @@
   }
  },
  {
-  "i": 131,
+  "i": 138,
   "name": "変更履歴(取り込み後・全部)",
   "method": "GET",
   "path": "/api/got/history",
@@ -287600,7 +287721,7 @@
   }
  },
  {
-  "i": 132,
+  "i": 139,
   "name": "校正記録(取り込み後)",
   "method": "GET",
   "path": "/api/calib",
@@ -288781,7 +288902,7 @@
   }
  },
  {
-  "i": 133,
+  "i": 140,
   "name": "校正記録 印刷(取り込み後)",
   "method": "GET",
   "path": "/report/calibration",
@@ -288792,10 +288913,10 @@
   "token": false,
   "status": 200,
   "content_type": "text/html",
-  "html": "133.html"
+  "html": "140.html"
  },
  {
-  "i": 134,
+  "i": 141,
   "name": "工程バー(最後)",
   "method": "GET",
   "path": "/api/progress",
@@ -288830,7 +288951,7 @@
   }
  },
  {
-  "i": 135,
+  "i": 142,
   "name": "終了",
   "method": "POST",
   "path": "/api/shutdown",

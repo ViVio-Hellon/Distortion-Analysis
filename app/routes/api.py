@@ -117,6 +117,49 @@ def settings_save():
     return jsonify({"fields": settings.describe(), "message": msg, "log": log})
 
 
+UI_STATE = "ui_state"
+
+
+@bp.get("/api/ui-state")
+def ui_state_get():
+    """画面の覚え(localStorage の "aim." の値)。ブラウザ版はポートが毎回変わり localStorage が消えるため、DB にも置く。"""
+    from inspection_tool import db
+    import json as _json
+    with db.reading() as conn:
+        raw = db.get_meta(conn, UI_STATE)
+    try:
+        values = _json.loads(raw) if raw else {}
+    except ValueError:
+        values = {}
+    return jsonify({"values": values if isinstance(values, dict) else {}})
+
+
+@bp.post("/api/ui-state")
+def ui_state_set():
+    from inspection_tool import db
+    import json as _json
+    b = body()
+    key, value = str(b.get("key") or ""), b.get("value")
+    if not key.startswith("aim.") or len(key) > 64 or (value is not None and (not isinstance(value, str) or len(value) > 20000)):
+        raise ApiError("覚えておく値が正しくありません", 400, "bad_value")
+
+    def _do(conn):
+        raw = db.get_meta(conn, UI_STATE)
+        try:
+            values = _json.loads(raw) if raw else {}
+        except ValueError:
+            values = {}
+        if not isinstance(values, dict):
+            values = {}
+        if value is None:
+            values.pop(key, None)
+        else:
+            values[key] = value
+        db.set_meta(conn, UI_STATE, _json.dumps(values, ensure_ascii=False))
+    db.write(_do)
+    return jsonify({"ok": True})
+
+
 @bp.post("/api/import/workbook")
 @refusals
 def import_workbook():

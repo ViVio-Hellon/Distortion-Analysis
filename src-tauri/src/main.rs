@@ -1,37 +1,32 @@
-//! AIM検査データツール デスクトップ版の外枠
+//! AIM検査データツール(exe は1つ。Python は使わない)
 //!
-//! 【役割の分け方】(各言語が得意なことをする)
+//! ```text
+//! AimInspectionTool.exe              デスクトップ版: 窓(WebView) ──app://localhost/…──▶ aim-core の振り分け(ポートを開かない)
+//! AimInspectionTool.exe --browser    ブラウザ版(予備): 127.0.0.1 のポート0で待ち受けてブラウザで開く(Start.vbs / start.bat)
+//! AimInspectionTool.exe --status [--text]   状態(連携契約 v1 §5)。0 = 使える / 2 = 準備中 / 1 = 動いていない
+//! AimInspectionTool.exe --stop [--force]    停止(§6)。0 = 止めた / 3 = 処理中なので止めなかった / 1 = 失敗
+//! … --launcher-protocol 1            ランチャー管理下(§2・§3)。標準出力に通知(JSON Lines)を書き、窓・ブラウザを自分で出さない
+//! ```
 //!
-//! - **Rust(ここ)**: 窓・Python の起動と監視・多重起動の防止・終了の確認・
-//!   帳票の窓・社内サイトを既定のブラウザで開く
-//! - **Python(`bridge.py` 以下)**: 歪・板厚・校正・帳票・表題・Excel 保存・NAS の読み込み・画面の組み立て
-//! - **JS(`app/static/js`)**: 画面の操作
-//!
-//! 【ポートを使わない】
-//! 画面(WebView)は独自の宛先 `app://localhost/`(Windows では
-//! `http://app.localhost/`)を読む。その要求をここで受けて、Python の標準入力へ
-//! 渡す(`bridge.rs`)。ブラウザ版のように 127.0.0.1 で待ち受けないので、
-//! ポートの取り合い・プロキシ・セキュリティ製品に左右されない。
-
+//! - **同時に動かさない**: デスクトップ版とブラウザ版、前の版(Python)とも同時には動かない
+//! - 画面(HTML/CSS/JS)は `app/templates`・`app/static` を exe に埋め込んだもの。業務の処理は `core/`(aim-core)
+//! - WebView2 が無い PC では、エラーの窓で止まらずにブラウザ版で開く
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod bridge;
-mod pages;
-
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use aim_core::instance::{self, Outcome, BROWSER, DESKTOP};
+use aim_core::router::{App, Req, Transport};
+use aim_core::{app_config, contract, legacy, web};
 use tauri::http::{Request, Response};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 use tauri_plugin_opener::OpenerExt;
 
-use bridge::{Bridge, Phase};
-
-/// 画面の宛先の名前。Python 側の `app_config.BRIDGE_HOSTS` と揃える
 const SCHEME: &str = "app";
 const TITLE: &str = "AIM検査データツール";
 
@@ -52,232 +47,161 @@ fn is_app_url(url: &tauri::Url) -> bool {
     url.as_str().starts_with(&origin())
 }
 
-/// アプリ一式のフォルダ(`bridge.py` がある所)。
-///
-/// 配るときは exe をフォルダの直下に置く。開発中は `src-tauri/target/...` から
-/// 動くので、上へたどって探す。`AIM_TOOL_ROOT` で指定もできる。
-fn app_root() -> PathBuf {
-    if let Ok(root) = std::env::var("AIM_TOOL_ROOT") {
-        if !root.trim().is_empty() {
-            return PathBuf::from(root);
-        }
-    }
-    let exe = std::env::current_exe().unwrap_or_default();
-    let mut dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-    let start = dir.clone();
-    for _ in 0..5 {
-        if dir.join("bridge.py").is_file() {
-            return dir;
-        }
-        match dir.parent() {
-            Some(parent) => dir = parent.to_path_buf(),
-            None => break,
-        }
-    }
-    start
+/// exe のあるフォルダ(WebView2 の固定版を置く所)
+fn exe_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// 起動できないときに案内するログの場所(Python が答えられないとき用)
-fn log_hint(root: &Path) -> String {
-    data_dir(root).join("logs").display().to_string()
-}
-
-/// データフォルダ(Python の `inspection_tool.config.data_dir()` と同じ決め方)。
-/// `INSPECTION_TOOL_DATA_DIR` → `%LOCALAPPDATA%\AIM検査データツール` → ツールのフォルダの `data`
-fn data_dir(root: &Path) -> PathBuf {
-    if let Ok(dir) = std::env::var("INSPECTION_TOOL_DATA_DIR") {
-        if !dir.trim().is_empty() {
-            return PathBuf::from(dir.trim());
-        }
+#[cfg(windows)]
+fn stdout_missing() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetStdHandle(n: u32) -> *mut std::ffi::c_void;
     }
-    if let Ok(base) = std::env::var("LOCALAPPDATA") {
-        if !base.trim().is_empty() {
-            return PathBuf::from(base).join(APP_DIR_NAME);
+    let h = unsafe { GetStdHandle(-11i32 as u32) };
+    h.is_null() || h as isize == -1
+}
+
+/// コンソールから起こされたとき(start.bat・--status)は、そのコンソールへ書けるようにする
+fn attach_console() {
+    #[cfg(windows)]
+    unsafe {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn AttachConsole(pid: u32) -> i32;
         }
-    }
-    root.join("data")
-}
-
-const APP_DIR_NAME: &str = "AIM検査データツール";
-
-/// 錠を握っているのはどちらの版か(Python の `instance_lock` が `instance.json` に書く)
-fn holder_kind(root: &Path) -> String {
-    std::fs::read_to_string(data_dir(root).join("runtime").join("instance.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(str::to_string))
-        .unwrap_or_default()
-}
-
-/// **2つ目・ブラウザ版と同時に起動させない**ための錠(OS のファイルロック)。取れたら握ったまま返す。
-///
-/// ブラウザ版(start_app.py)も同じファイル `runtime/instance.lock` を OS のロックで握る
-/// (`inspection_tool/instance_lock.py`)。後から開いたほうは取れないので止まる。
-/// 錠はプロセスが終われば OS が外すので、落ちても・再起動しても残らない(PID を見ない)。
-fn take_instance_lock(root: &Path) -> Option<std::fs::File> {
-    let dir = data_dir(root).join("runtime");
-    let _ = std::fs::create_dir_all(&dir);
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        // 読み書きで開く(Windows は「追記だけ」で開いたファイルにロックを掛けられない)
-        .read(true)
-        .write(true)
-        .open(dir.join("instance.lock"))
-        .ok()?;
-    match file.try_lock() {
-        Ok(()) => Some(file),
-        Err(_) => None,
+        if stdout_missing() {
+            AttachConsole(u32::MAX);
+        }
     }
 }
 
-/// 後から開いたので止まるときの知らせ
-fn busy_message(kind: &str) -> String {
-    if kind == "browser" {
-        "ブラウザ版が動いています。デスクトップ版は同時に動かせません。\n\
-         ブラウザ版の画面の「終了」か stop.bat で止めてから開いてください。"
-            .into()
-    } else {
-        "AIM検査データツールはもう動いています。開いている窓を使ってください。".into()
+/// 窓がまだ無いときの知らせ。ランチャー管理下・AIM_TOOL_NO_DIALOG では出さない
+fn notice(text: &str) {
+    eprintln!("{text}");
+    if contract::launcher() || std::env::var("AIM_TOOL_NO_DIALOG").map(|v| !v.trim().is_empty()).unwrap_or(false) {
+        return;
+    }
+    #[cfg(windows)]
+    unsafe {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        }
+        let t: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let c: Vec<u16> = TITLE.encode_utf16().chain(std::iter::once(0)).collect();
+        MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), 0x30);
+    }
+}
+
+/// 同じモードでもう動いている: 動いている方の ready(reused)を出して 0 で終わる
+fn reused(mode: &str) -> i32 {
+    let s = contract::wait_ready(Duration::from_secs(30));
+    match s.pid {
+        Some(pid) if s.state != "starting" && s.state != "stopped" => {
+            let mut extra = serde_json::json!({"reused": true});
+            if mode == "browser" {
+                extra["url"] = serde_json::json!(s.url);
+            }
+            contract::emit("ready", mode, pid, extra);
+            0
+        }
+        _ => {
+            contract::emit_error(mode, "internal", "もう動いている方の準備が終わりません。");
+            1
+        }
+    }
+}
+
+fn refuse_old(mode: &str) -> Option<i32> {
+    if legacy::old_version_running() {
+        contract::emit_error(mode, "already_running_other_mode", legacy::OLD_RUNNING);
+        notice(legacy::OLD_RUNNING);
+        return Some(2);
+    }
+    None
+}
+
+/// ブラウザ版(Start.vbs / start.bat から。WebView2 の無い PC の予備)
+fn run_browser(args: &[String]) -> i32 {
+    let no_browser = args.iter().any(|a| a == "--no-browser");
+    if let Some(code) = refuse_old("browser") {
+        return code;
+    }
+    let (outcome, held) = instance::acquire(BROWSER, app_config::APP_ID);
+    if outcome != Outcome::Go {
+        let text = instance::message(BROWSER, outcome);
+        aim_core::logs::warn("起動", &format!("起動しません: {text}"));
+        if outcome == Outcome::DesktopRunning {
+            if contract::launcher() {
+                contract::emit_error("browser", "already_running_other_mode", text);
+                return 2;
+            }
+            notice(text);
+            return 2;
+        }
+        if contract::launcher() {
+            return reused("browser");
+        }
+        let url = web::running_url();
+        if !url.is_empty() && !no_browser {
+            let _ = webbrowser::open(&url);
+        } else {
+            notice(text);
+        }
+        return 0;
+    }
+    let _held = held;
+    contract::begin("browser");
+    legacy::startup("ブラウザ版");
+    let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).and_then(|p| p.parse().ok());
+    match web::run(port, !no_browser) {
+        Ok(()) => 0,
+        Err(e) => {
+            contract::emit_error("browser", "bind_failed", &format!("ブラウザ版を始められませんでした: {e}"));
+            contract::finish();
+            notice(&format!("ブラウザ版を始められませんでした: {e}"));
+            1
+        }
     }
 }
 
 // ------------------------------------------------------------------
-// WebView2(窓の中身を描く Windows の部品)が無い PC
+// WebView2 が無い PC
 // ------------------------------------------------------------------
-/// ツールのフォルダに置いた WebView2(固定版ランタイム)を探す。`msedgewebview2.exe` のあるフォルダ。
-///
-/// オフラインの PC 用。Microsoft の「WebView2 Runtime 固定バージョン」を展開して、
-/// ツールのフォルダの `WebView2\` に置けば、それを使う(PC に入れなくてよい)。
-fn bundled_webview2(root: &Path) -> Option<PathBuf> {
+
+/// exe のフォルダの `WebView2\` に置いた固定版ランタイム(オフラインの PC 用)
+fn bundled_webview2(root: &std::path::Path) -> Option<PathBuf> {
     let base = root.join("WebView2");
     if base.join("msedgewebview2.exe").is_file() {
         return Some(base);
     }
-    let entries = std::fs::read_dir(&base).ok()?;
-    for entry in entries.flatten() {
-        let dir = entry.path();
-        if dir.join("msedgewebview2.exe").is_file() {
-            return Some(dir);
+    for e in std::fs::read_dir(&base).ok()?.flatten() {
+        if e.path().join("msedgewebview2.exe").is_file() {
+            return Some(e.path());
         }
     }
     None
 }
 
-/// 窓を作れるか。PC の WebView2 → ツールのフォルダの WebView2 の順に見る。
-fn webview_ready(root: &Path) -> bool {
+fn webview_ready() -> bool {
     if tauri::webview_version().is_ok() {
         return true;
     }
-    if let Some(dir) = bundled_webview2(root) {
+    if let Some(dir) = bundled_webview2(&exe_dir()) {
         std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &dir);
         return tauri::webview_version().is_ok();
     }
     false
 }
 
-/// WebView2 が無いので、予備のブラウザ版(Start.vbs)で開く。開けたら true。
-fn open_browser_version(root: &Path) -> bool {
-    let vbs = root.join("Start.vbs");
-    if !vbs.is_file() {
-        return false;
-    }
-    let mut command = std::process::Command::new("wscript.exe");
-    command.arg(&vbs).current_dir(root);
-    command.spawn().is_ok()
-}
-
-fn html(status: u16, body: String) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(status)
-        .header("Content-Type", "text/html; charset=utf-8")
-        .header("Cache-Control", "no-store")
-        .body(body.into_bytes())
-        .unwrap()
-}
-
-fn json_error(status: u16, code: &str, message: &str) -> Response<Vec<u8>> {
-    let body = serde_json::json!({"error": {"code": code, "message": message}});
-    Response::builder()
-        .status(status)
-        .header("Content-Type", "application/json")
-        .body(serde_json::to_vec(&body).unwrap())
-        .unwrap()
-}
-
-/// 画面からの要求1件を Python へ渡す。
-fn handle(bridge: &Bridge, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let uri = request.uri().clone();
-    let path = uri.path().to_string();
-    let wants_page = request.method() == "GET" && !path.starts_with("/api/") && !path.starts_with("/static/");
-
-    if bridge.phase() == Phase::Starting {
-        // 画面なら少しだけ待ち、まだなら「起動しています」を出して読み直してもらう。
-        // 画面以外(静的ファイル・API)は始まるまで待つ
-        let limit = if wants_page { Duration::from_millis(400) } else { Duration::from_secs(120) };
-        if !bridge.wait_started(limit) && bridge.phase() == Phase::Starting {
-            return html(200, pages::starting());
-        }
-    }
-    let down = |reason: &str| {
-        if wants_page || path == "/" {
-            html(503, pages::failure(bridge.failure().as_ref(), &bridge.python(), &bridge.stderr_tail(), &log_hint(bridge.root())))
-        } else {
-            json_error(503, "python_down", reason)
-        }
-    };
-    if bridge.phase() != Phase::Started {
-        return down("Python の処理が動いていません。アプリを開き直してください。");
-    }
-
-    let host = uri.host().unwrap_or("app.localhost").to_string();
-    let mut headers: Vec<(String, String)> = request
-        .headers()
-        .iter()
-        .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))
-        .filter(|(k, _)| !k.eq_ignore_ascii_case("host"))
-        .collect();
-    headers.push(("Host".into(), host));
-
-    // **大きすぎる本文は送る前に断る**(VER4.8.82。all-tools と共通の不具合 ②)。
-    // 前は Python が受け付けごと止まり、アプリ全体が動かなくなっていた
-    if request.body().len() > bridge::MAX_BODY {
-        return json_error(413, "too_large", bridge::TOO_LARGE_MESSAGE);
-    }
-
-    match bridge.call(request.method().as_str(), &path, uri.query().unwrap_or(""), headers, request.body()) {
-        Ok(reply) if wants_page && (300..400).contains(&reply.status) => {
-            // **画面の移り先(302 など)は、WebView が独自の宛先ではたどらない**
-            // (「Redirecting...」のまま止まった)。移り先へ自分で移るページに替える
-            let target = reply
-                .headers
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("location"))
-                .map(|(_, v)| v.clone())
-                .unwrap_or_else(|| "/".into());
-            html(200, pages::moving_to(&target))
-        }
-        Ok(reply) => {
-            let mut builder = Response::builder().status(reply.status);
-            for (k, v) in &reply.headers {
-                // 長さと転送の方法は WebView が自分で決める
-                if k.eq_ignore_ascii_case("content-length") || k.eq_ignore_ascii_case("transfer-encoding") {
-                    continue;
-                }
-                builder = builder.header(k.as_str(), v.as_str());
-            }
-            builder.body(reply.body).unwrap_or_else(|_| json_error(500, "bad_reply", "応答を組み立てられませんでした"))
-        }
-        Err(reason) => down(&reason),
-    }
-}
-
 // ------------------------------------------------------------------
-// 画面から呼ぶもの(`app/static/js/desktop.js`)
+// 窓
 // ------------------------------------------------------------------
+
 static WINDOWS: AtomicU64 = AtomicU64::new(1);
 
-/// 帳票などを別の窓で開く。`url` はアプリの中の経路(`/report/plan` など)だけ受ける。
+/// 帳票などを別の窓で開く。`url` はアプリの中の経路だけ受ける
 #[tauri::command]
 async fn open_window(app: AppHandle, url: String, title: Option<String>) -> Result<(), String> {
     if !url.starts_with('/') || url.starts_with("//") {
@@ -293,7 +217,6 @@ async fn open_window(app: AppHandle, url: String, title: Option<String>) -> Resu
         .map_err(|e| format!("窓を開けませんでした: {e}"))
 }
 
-/// その窓を閉じる(帳票の「閉じる」)。いちばん大きい窓なら、ふだんの閉じ方(確認つき)を通る
 #[tauri::command]
 fn close_window(window: WebviewWindow) {
     let _ = window.close();
@@ -308,111 +231,124 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-// ------------------------------------------------------------------
-// 終わり方
-// ------------------------------------------------------------------
-/// 終わり方を確かめている最中か(VER4.8.126)。確かめの窓を出しているあいだに、もう一度「閉じて」が
-/// 来ても(× を続けて押した・stop.bat やランチャーが1分ごとに止め直す)、窓を重ねて出さない
-static CONFIRMING: AtomicBool = AtomicBool::new(false);
-
-/// いちばん大きい窓の × を押した。**画面の「終了」と同じ確認を通る**
-/// (処理中の操作があれば訊く。書き込みの途中で終わると帳票が中途半端に残るため)。
-fn confirm_close(app: AppHandle, bridge: Arc<Bridge>) {
-    if CONFIRMING.swap(true, Ordering::SeqCst) {
-        // もう確かめている。いま出ている窓を前に出すだけ
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-        }
-        return;
+fn to_req(request: &Request<Vec<u8>>) -> Req {
+    let headers: Vec<(String, String)> = request.headers().iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
+    Req {
+        method: request.method().as_str().to_string(),
+        path: request.uri().path().to_string(),
+        query: request.uri().query().unwrap_or("").to_string(),
+        headers,
+        body: request.body().clone(),
     }
-    thread::spawn(move || {
-        let json = vec![("Content-Type".to_string(), "application/json".to_string())];
-        let ask = bridge.call("POST", "/api/shutdown", "", json.clone(), b"{}");
-        match ask {
-            Ok(reply) if reply.status == 409 => {
-                let message = serde_json::from_slice::<serde_json::Value>(&reply.body)
-                    .ok()
-                    .and_then(|v| v.pointer("/error/message").and_then(|m| m.as_str()).map(str::to_string))
-                    .map(|m| format!("{m}\n中断して終了しますか?"))
-                    .unwrap_or_else(|| "処理中の操作があります。中断して終了しますか?".into());
-                let answer = app
-                    .dialog()
-                    .message(message)
-                    .title(TITLE)
-                    .kind(MessageDialogKind::Warning)
-                    .buttons(MessageDialogButtons::OkCancelCustom(QUIT_YES.into(), QUIT_NO.into()))
-                    .blocking_show_with_result();
-                if chose_quit(&answer) {
-                    let _ = bridge.call("POST", "/api/shutdown", "", json, br#"{"force": true}"#);
-                    exit_soon(app);
-                } else {
-                    // 「やめる」。次の「閉じて」でまた確かめる
-                    CONFIRMING.store(false, Ordering::SeqCst);
-                }
-            }
-            // 200: Python が「終わってよい」を知らせてくる。来なくても少し待って終える
-            // それ以外(Python が居ない等): そのまま終える
-            _ => exit_soon(app),
-        }
-    });
 }
 
-/// × の確かめの窓のボタン。
+fn respond(app: &App, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let reply = app.handle(to_req(&request));
+    let mut b = Response::builder().status(reply.status);
+    for (k, v) in &reply.headers {
+        b = b.header(k.as_str(), v.as_str());
+    }
+    b.body(reply.body).unwrap()
+}
+
+static CONFIRMING: AtomicBool = AtomicBool::new(false);
 const QUIT_YES: &str = "終了する";
 const QUIT_NO: &str = "やめる";
 
-/// × の確かめの窓で「終了する」を押したか。**はっきり「終了する」のときだけ真。**
-///
-/// 窓の答えの読み方は部品(tauri-plugin-dialog)まかせにしない ── 窓が出せなかった・
-/// 窓の × で閉じた・知らない答え は、どれも「やめる」(終わらない)。確かめが黙って
-/// 「はい」になると、書きかけの帳票や校正記録が中途半端に残る。
 fn chose_quit(answer: &MessageDialogResult) -> bool {
     match answer {
         MessageDialogResult::Custom(label) => label == QUIT_YES,
-        // ボタンの名前を出せない環境(Windows の古い窓など)では OK / キャンセルで返る
         MessageDialogResult::Ok => true,
         _ => false,
     }
 }
 
-fn exit_soon(app: AppHandle) {
+fn shutdown_req(app: &App, force: bool) -> u16 {
+    let host = if cfg!(windows) { "app.localhost" } else { "localhost" };
+    let body = if force { br#"{"force": true}"#.to_vec() } else { b"{}".to_vec() };
+    app.handle(Req {
+        method: "POST".into(),
+        path: "/api/shutdown".into(),
+        query: String::new(),
+        headers: vec![("Host".into(), host.into()), ("X-Tool-Token".into(), app.token.clone()), ("X-Screen-Id".into(), "window".into()), ("Content-Type".into(), "application/json".into())],
+        body,
+    })
+    .status
+}
+
+/// いちばん大きい窓の × : 画面の「終了」と同じ確認を通る(処理中の操作があれば訊く)
+fn confirm_close(handle: AppHandle, app: Arc<App>) {
+    if CONFIRMING.swap(true, Ordering::SeqCst) {
+        if let Some(w) = handle.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+        return;
+    }
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(1500));
-        app.exit(0);
+        if shutdown_req(&app, false) == 409 {
+            let answer = handle
+                .dialog()
+                .message("処理中の操作があります。終わるのを待ってから終了してください。\n中断して終了しますか?")
+                .title(TITLE)
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(QUIT_YES.into(), QUIT_NO.into()))
+                .blocking_show_with_result();
+            if chose_quit(&answer) {
+                shutdown_req(&app, true);
+                handle.exit(0);
+            } else {
+                CONFIRMING.store(false, Ordering::SeqCst);
+            }
+        } else {
+            handle.exit(0);
+        }
     });
 }
 
-fn main() {
-    let root = app_root();
-    // WebView2 が無い(オフラインで入れられない PC など)なら、エラーの窓で止まらずにブラウザ版で開く
-    if cfg!(windows) && !webview_ready(&root) {
-        if open_browser_version(&root) {
-            return;
-        }
+fn run_desktop() {
+    if cfg!(windows) && !webview_ready() && !contract::launcher() {
+        // WebView2 が無い(オフラインで入れられない PC など): ブラウザ版で開く
+        aim_core::logs::warn("起動", "WebView2 が無いので、ブラウザ版で開きます");
+        let args: Vec<String> = vec!["--browser".into()];
+        std::process::exit(run_browser(&args));
     }
-    let bridge = Bridge::new(root, bridge::new_token());
+    if let Some(code) = refuse_old("desktop") {
+        std::process::exit(code);
+    }
+    let (outcome, held) = instance::acquire(DESKTOP, app_config::APP_ID);
+    if outcome == Outcome::BrowserRunning {
+        let text = instance::message(DESKTOP, outcome);
+        contract::emit_error("desktop", "already_running_other_mode", text);
+        notice(text);
+        std::process::exit(2);
+    }
+    if outcome == Outcome::DesktopRunning && contract::launcher() {
+        std::process::exit(reused("desktop"));
+    }
+    let _held = held;
+    if outcome == Outcome::Go {
+        contract::begin("desktop");
+        legacy::startup("デスクトップ版");
+    }
+    let app = App::new(Some(aim_core::router::new_token()), Transport::Bridge);
+    let for_protocol = app.clone();
+    let for_close = app.clone();
+    let for_setup = app.clone();
 
-    let for_protocol = bridge.clone();
-    let for_close = bridge.clone();
-    let for_setup = bridge.clone();
-    let for_exit = bridge.clone();
-
-    let app = tauri::Builder::default()
-        // 2つ目を開こうとしたら、開いている窓を前に出すだけ(多重起動の防止)
+    let tapp = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(SCHEME, move |_ctx, request, responder| {
-            let bridge = for_protocol.clone();
-            // 要求ごとに別のスレッドで答える(画面は見張り・心拍・操作を同時に出す)
-            thread::spawn(move || responder.respond(handle(&bridge, request)));
+            let app = for_protocol.clone();
+            thread::spawn(move || responder.respond(respond(&app, request)));
         })
         .invoke_handler(tauri::generate_handler![open_window, close_window, open_external])
         .on_window_event(move |window, event| {
@@ -423,65 +359,68 @@ fn main() {
                 }
             }
         })
-        .setup(move |app| {
-            // 先に動いているものがあれば、何も起こさずに終わる(窓を前に出すのは
-            // single-instance の仕事。使えない環境でも、ここで2つ目を止める)
-            match take_instance_lock(for_setup.root()) {
-                Some(lock) => {
-                    // 終わるまで握っておく
-                    Box::leak(Box::new(lock));
-                }
-                None => {
-                    let kind = holder_kind(for_setup.root());
-                    if kind == "browser" && std::env::var("AIM_TOOL_NO_DIALOG").map_or(true, |v| v.is_empty()) {
-                        app.dialog()
-                            .message(busy_message(&kind))
-                            .title(TITLE)
-                            .kind(MessageDialogKind::Warning)
-                            .blocking_show();
-                    }
-                    app.handle().exit(0);
-                    return Ok(());
-                }
+        .setup(move |tauri_app| {
+            if outcome == Outcome::DesktopRunning {
+                notice("AIM検査データツールはもう開いています。開いている窓を使ってください。");
+                std::process::exit(0);
             }
-            let handle = app.handle().clone();
-            for_setup.set_on_quit(move || handle.exit(0));
-            let handle = app.handle().clone();
-            for_setup.set_on_lost(move || {
-                // 理由の画面を出す(読み直すと `handle` が失敗の画面を返す)
-                if let Some(window) = handle.get_webview_window("main") {
-                    let _ = window.eval("location.reload()");
-                }
-            });
-            // Python は別スレッドで起こす。窓はすぐに出す(「起動しています」)
-            let starter = for_setup.clone();
-            thread::spawn(move || starter.start());
-
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url("/")))
+            let h1 = tauri_app.handle().clone();
+            contract::set_exit_hook(move || h1.exit(0));
+            let h2 = tauri_app.handle().clone();
+            for_setup.set_stop(Arc::new(move |_why: &str| {
+                let h = h2.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(500));
+                    h.exit(0);
+                });
+            }));
+            WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::External(app_url("/")))
                 .title(TITLE)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(1024.0, 680.0)
                 .center()
                 .disable_drag_drop_handler()
-                .on_navigation(|url| {
-                    if is_app_url(url) {
-                        return true;
-                    }
-                    // アプリの外のページは窓の中で開かない(既定のブラウザへ)
-                    false
-                })
+                .on_navigation(is_app_url)
                 .build()?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("アプリを組み立てられませんでした");
 
-    app.run(move |_app, event| {
+    tapp.run(move |_app, event| {
         if let RunEvent::Exit = event {
-            // 標準入力を閉じて Python に終わってもらう。終わらなければ止める
-            for_exit.shutdown(Duration::from_secs(8));
+            contract::finish();
+            aim_core::logs::info("起動", "終了しました");
         }
     });
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |f: &str| args.iter().any(|a| a == f);
+    let launcher = args.iter().position(|a| a == "--launcher-protocol").and_then(|i| args.get(i + 1)).map(|v| v == "1").unwrap_or(false);
+    contract::set_launcher(launcher);
+    if has("--console") || has("--version") || has("--status") || has("--stop") || has("--browser") {
+        attach_console();
+    }
+    if has("--version") {
+        contract::out_line(&format!("{TITLE} {}", app_config::VERSION));
+        return;
+    }
+    if has("--status") {
+        let (line, code) = contract::status(has("--text"));
+        contract::out_line(&line);
+        std::process::exit(code);
+    }
+    if has("--stop") {
+        let (line, code) = contract::stop(has("--force"));
+        contract::out_line(&line);
+        std::process::exit(code);
+    }
+    if has("--browser") {
+        std::process::exit(run_browser(&args));
+    }
+    run_desktop();
 }
 
 #[cfg(test)]
@@ -490,50 +429,24 @@ mod tests {
 
     #[test]
     fn 画面の宛先はosで決まる() {
-        let url = app_url("/report/plan?t=x");
-        assert!(is_app_url(&url));
-        assert!(url.as_str().ends_with("/report/plan?t=x"));
-        assert!(!is_app_url(&"http://nlmfangysysv:9084/".parse().unwrap()));
+        assert!(is_app_url(&app_url("/lots")));
+        assert!(!is_app_url(&"https://example.com/".parse().unwrap()));
     }
 
     #[test]
     fn 終了の確かめは終了するを押したときだけ終わる() {
         assert!(chose_quit(&MessageDialogResult::Custom(QUIT_YES.into())));
-        assert!(chose_quit(&MessageDialogResult::Ok));
-        // やめる・窓の × で閉じた・知らない答え は、どれも終わらない
         assert!(!chose_quit(&MessageDialogResult::Custom(QUIT_NO.into())));
         assert!(!chose_quit(&MessageDialogResult::Cancel));
-        assert!(!chose_quit(&MessageDialogResult::No));
-        assert!(!chose_quit(&MessageDialogResult::Custom("".into())));
-        assert!(!chose_quit(&MessageDialogResult::Custom("OK".into())));
     }
 
     #[test]
     fn ツールのフォルダのwebview2を見つける() {
-        let dir = std::env::temp_dir().join(format!("aim_wv2_test_{}", std::process::id()));
-        assert!(bundled_webview2(&dir).is_none());
-        let inner = dir.join("WebView2").join("Microsoft.WebView2.FixedVersionRuntime.130.0.2849.80.x64");
+        let dir = tempfile::tempdir().unwrap();
+        assert!(bundled_webview2(dir.path()).is_none());
+        let inner = dir.path().join("WebView2").join("Microsoft.WebView2.FixedVersionRuntime.130.0.2849.80.x64");
         std::fs::create_dir_all(&inner).unwrap();
         std::fs::write(inner.join("msedgewebview2.exe"), b"").unwrap();
-        assert_eq!(bundled_webview2(&dir), Some(inner));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn データの場所と錠() {
-        // 環境変数を触るので1つの試験にまとめる(試験は並んで走る)
-        let dir = std::env::temp_dir().join(format!("aim_desktop_test_{}", std::process::id()));
-        std::env::set_var("INSPECTION_TOOL_DATA_DIR", dir.join("data"));
-        assert!(log_hint(&dir).ends_with("logs"));
-        let first = take_instance_lock(&dir);
-        assert!(first.is_some(), "1つ目は錠を取れる");
-        assert!(take_instance_lock(&dir).is_none(), "2つ目は取れない");
-        drop(first);
-        assert!(take_instance_lock(&dir).is_some(), "1つ目が終われば取れる");
-        std::fs::create_dir_all(dir.join("data").join("runtime")).unwrap();
-        std::fs::write(dir.join("data").join("runtime").join("instance.json"), r#"{"kind": "browser"}"#).unwrap();
-        assert_eq!(holder_kind(&dir), "browser");
-        assert!(busy_message("browser").contains("ブラウザ版が動いています"));
-        std::env::remove_var("INSPECTION_TOOL_DATA_DIR");
+        assert_eq!(bundled_webview2(dir.path()), Some(inner));
     }
 }

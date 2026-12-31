@@ -69,6 +69,7 @@ return orig.call(window,url,target,feat);};})();
 <div class="offline" id="offline" hidden><span id="offlineText">ツールに接続できません。終了している場合は、起動アイコンから起動し直してください。</span><button type="button" class="btn" id="reloadBtn">再読込</button></div>
 <dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost" id="askCancel">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
 <script>window.APP = {token: "{{ token }}", version: "{{ version }}", screen: "{{ current }}", step: {{ step }}, screenId: "{{ screen_id }}", aliveMs: {{ alive_ms }}};</script>
+<script src="{{ url_for('static', filename='js/ui_state.js') }}?v={{ version }}"></script>
 {# 版を付けない: 各画面の部品は "../app.js" を読むので、ここで ?v= を付けると別物として2回動く(心拍が2本になる)。
    静的ファイルは毎回確かめ直す(Cache-Control: no-cache)ので、版を付けなくても古い部品は使われない #}
 <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>

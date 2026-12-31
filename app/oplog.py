@@ -64,7 +64,7 @@ READS = {
 }
 
 # ログに書かない(心拍・死活確認・画像1枚ずつ)
-QUIET = {"/api/alive", "/api/health", "/api/plate/image"}
+QUIET = {"/api/alive", "/api/health", "/api/plate/image", "/api/ui-state"}
 
 _SECRET = ("pass", "token", "secret")
 _LONG = 80

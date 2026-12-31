@@ -97,6 +97,7 @@ return orig.call(window,url,target,feat);};})();
 <div class="offline" id="offline" hidden><span id="offlineText">ツールに接続できません。終了している場合は、起動アイコンから起動し直してください。</span><button type="button" class="btn" id="reloadBtn">再読込</button></div>
 <dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost" id="askCancel">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
 <script>window.APP = {token: "golden-token", version: "1.5.7", screen: "checksheet", step: 0, screenId: "{SCREEN}", aliveMs: 20000};</script>
+<script src="/static/js/ui_state.js?v=1.5.7"></script>
 
 <script type="module" src="/static/js/app.js"></script>
 <script type="module" src="/static/js/views/checksheet.js?v=1.5.7"></script>

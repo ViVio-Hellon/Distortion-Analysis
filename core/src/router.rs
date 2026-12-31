@@ -209,7 +209,7 @@ pub struct App {
     pub allow_shutdown: bool,
     pub stop: Mutex<Option<StopFn>>,
     /// 画面の合図(画面番号 → (表に出ているか, 最後の時刻))。自動終了・未保存の判定に使う
-    pub screens: Mutex<HashMap<String, crate::control::ScreenBeat>>,
+    pub screens: Mutex<HashMap<String, crate::screens::ScreenBeat>>,
     pub mode: String,
 }
 
@@ -255,9 +255,11 @@ impl App {
             }
         }
         if !OPEN_PATHS.contains(&path.as_str()) {
-            crate::control::beat_any(self, req.header("X-Screen-Id").unwrap_or(""));
+            crate::screens::beat_any(self, req.header("X-Screen-Id").unwrap_or(""));
         }
         self.busy.fetch_add(1, Ordering::SeqCst);
+        // 連携契約: 書き込みの途中は「処理中」(--stop が止めない)
+        let _busy = (req.method == "POST" && !OPEN_PATHS.contains(&path.as_str()) && path != "/api/shutdown").then(crate::contract::Busy::start);
         let t0 = std::time::Instant::now();
         let logged = TOKEN_PREFIXES.iter().any(|p| path.starts_with(p)) && !crate::oplog::QUIET.contains(&path.as_str());
         let (name, is_op) = crate::oplog::op_name(&req.method, &path);
