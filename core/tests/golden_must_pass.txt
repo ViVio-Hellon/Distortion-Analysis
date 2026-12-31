@@ -73,3 +73,22 @@ db.app_meta
 db.calib_month
 db.got_history
 db.got_values
+セル書き換え
+再カウント(答える)
+再カウント(聞く)
+古い版の操作
+帳票 Excel
+帳票 border_reset
+帳票 form
+帳票 high
+帳票 ng(はい)
+帳票 tolerance
+帳票 印刷
+帳票 知らない操作
+帳票を開く
+帳票を開く(後)
+帳票出力
+梱包枚数 H
+梱包枚数 M
+梱包確定
+file.AIM出力/帳票/20261123_1000_H573N50.xlsx
