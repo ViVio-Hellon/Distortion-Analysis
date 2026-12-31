@@ -134,3 +134,19 @@ pub fn got_panel(ctx: &GotContext, cls: Option<&str>) -> Result<Value, ApiError>
     let p = crate::got::build_panel(&vals, &use_, &width, &ctx.laser);
     Ok(json!({"panel": p, "auto_class": auto, "values": crate::got::vals_json(&vals), "signature": crate::got::values_signature(&vals)}))
 }
+
+pub struct ForPrint {
+    pub label: String,
+    pub lot: nas::LotEntry,
+    pub hizumi: Option<hizumi::HizumiResult>,
+    pub itaatsu: Option<itaatsu::ItaatsuResult>,
+}
+
+/// 印刷・Excel 用(DATA は書き換えない)
+pub fn analysis_for_print(folder: &str, lot_: &str, plate: &str, test: bool, remove: bool) -> Result<ForPrint, ApiError> {
+    let e = resolve(folder, lot_, test)?;
+    let st = nas::plate_state(&lot::data_dir()?, &e, plate);
+    let h = if st.has_jyouban { Some(hizumi::analyze(&lot::read_jyouban(&e, plate)?, remove)?) } else { None };
+    let it = if st.has_itaatsu { Some(ita(&e, plate)?) } else { None };
+    Ok(ForPrint { label: format!("LOT情報 {} {plate}", e.label), lot: e, hizumi: h, itaatsu: it })
+}

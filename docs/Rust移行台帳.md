@@ -117,7 +117,10 @@ Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 
 
 ## 8. Python の動きに合わせたうえで記録した点(誤りと思うもの)
 
-(見つけたら書く)
+| # | 場所 | Python の動き | 誤りと思う理由 | Rust |
+|---|---|---|---|---|
+| 1 | xlsx_sheet.apply_template_to | 揃え(align)と折り返し(wrap)を渡す引数がコメントの中に入っていて、雛形の揃え・折り返しが HIZUMI の Excel に入らない | 書いた人の意図(コメントの前半)と違う | 同じく渡さない(Excel の中身を同じにする) |
+| 2 | plate_images.layout | 写真の大きさが同じ数だけあるとき、どれを枠の大きさにするかが Python の set の並び(hash)で決まる | 決め方として意味がない | CPython の set の並びを再現して同じものを選ぶ(pyset.rs) |
 
 ## 9. 実機待ち
 
