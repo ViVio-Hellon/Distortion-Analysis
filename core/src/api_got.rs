@@ -11,6 +11,7 @@ pub fn dispatch(ctx: &Ctx) -> Option<ApiResult> {
         ("POST", "/api/got/calc") => calc(ctx),
         ("POST", "/api/got/apply") => apply(ctx),
         ("GET", "/api/got/values") => values(),
+        ("GET", "/api/zeropoint") => crate::zero_point::route(ctx),
         ("GET", "/api/got/history") => history(ctx),
         _ => return None,
     };

@@ -42,3 +42,7 @@ GOT 反映(中央)
 GOT 値
 変更履歴
 変更履歴(全部・古い順)
+ゼロ点 一覧
+ゼロ点 DebugHizumiHosei1A.csv
+ゼロ点 DebugHizumiHosei2B5.csv
+ゼロ点 選んでいない名前
