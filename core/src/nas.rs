@@ -145,9 +145,8 @@ fn folder_name(folder_raw: &str, lot: &str, test_mode: bool) -> String {
     folder_raw.to_string()
 }
 
-/// `ロットのindex作成`
-pub fn list_lots(data_dir: &str, test_mode: bool) -> Result<Vec<LotEntry>, String> {
-    let mut rows = vba_read_csv(&crate::pypath::join(data_dir, "DIRINFO2.csv"))?;
+/// 補助2 `SortArray(…, 2, True, vbDate)` = 3列目の日付で降順の安定ソート
+pub fn sort_desc_by_date(rows: &mut [Vec<Option<String>>]) {
     let key = |r: &Vec<Option<String>>| -> f64 {
         match r.get(2).cloned().flatten() {
             Some(v) if !v.is_empty() => vba::parse_vba_datetime(&V::Str(v)).and_then(|d| vba::to_serial(&V::Dt(d))).unwrap_or(0.0),
@@ -155,6 +154,12 @@ pub fn list_lots(data_dir: &str, test_mode: bool) -> Result<Vec<LotEntry>, Strin
         }
     };
     rows.sort_by(|a, b| key(b).partial_cmp(&key(a)).unwrap_or(std::cmp::Ordering::Equal));
+}
+
+/// `ロットのindex作成`
+pub fn list_lots(data_dir: &str, test_mode: bool) -> Result<Vec<LotEntry>, String> {
+    let mut rows = vba_read_csv(&crate::pypath::join(data_dir, "DIRINFO2.csv"))?;
+    sort_desc_by_date(&mut rows);
     let mut out = Vec::new();
     for r in rows {
         if r.first().map(|x| x.is_none()).unwrap_or(true) {

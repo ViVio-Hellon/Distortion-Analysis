@@ -55,3 +55,5 @@ pub mod report;
 pub mod shikake;
 pub mod shikake_tables;
 pub mod shikake_service;
+pub mod hyoudai;
+pub mod hyoudai_service;
