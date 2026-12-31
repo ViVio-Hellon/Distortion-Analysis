@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>帳票(AIM実績) | AIM検査データツール</title>
+<link rel="stylesheet" href="/static/css/app.css?v=1.5.7">
+
+<script>
+/* デスクトップ版(Tauri)のときだけ: 帳票などの別窓を外枠に開いてもらう(外枠の窓は新しいタブを持たない) */
+(function(){var T=window.__TAURI__;if(!(T&&T.core&&T.core.invoke))return;document.documentElement.classList.add("desktop");
+var orig=window.open;window.open=function(url,target,feat){try{var u=new URL(url,location.href);
+if(u.origin===location.origin){T.core.invoke("open_window",{url:u.pathname+u.search,title:null});return null;}}catch(e){}
+return orig.call(window,url,target,feat);};})();
+</script>
+</head>
+<body>
+<style>#jsfail{visibility:hidden;animation:jsfailShow 0s linear 2.5s forwards}@keyframes jsfailShow{to{visibility:visible}}</style>
+<div id="jsfail" style="background:#b3261e;color:#fff;padding:10px 16px;font-size:15px;line-height:1.6">
+  画面の部品(JavaScript)が動いていません。このままでは操作できません。<br>
+  <span style="font-size:13px">数秒たってもこの帯が消えないときは、ツールを終了して起動し直してください。直らないときは
+  <a href="/diag" style="color:#fff;text-decoration:underline">診断ページ</a>を開き、表示された内容を知らせてください。</span>
+</div>
+<header class="ribbon">
+  <div class="brand">AIM検査データツール <span class="ver">VER1.5.7</span></div>
+  <nav class="tools" aria-label="管理">
+    <span class="tools-lbl">管理</span>
+    
+      <a href="/calibration" class="btn ghost" title="校正値Load・Save・判定">校正記録</a>
+    
+      <a href="/zeropoint" class="btn ghost" title="DebugHizumiHosei の確認">定盤ゼロ点</a>
+    
+      <a href="/checksheet" class="btn ghost" title="目視チェックの用紙(印刷)">目視チェックシート</a>
+    
+      <a href="/settings" class="btn ghost" title="参照先・出力先・引当DB">設定</a>
+    
+  </nav>
+  <div class="ribbon-actions">
+    <span class="clock" id="clock" aria-label="現在時刻"></span>
+    <button type="button" class="btn ghost" id="themeBtn" title="表示の明るさ">表示</button>
+    <button type="button" class="btn ghost" id="quitBtn">終了</button>
+  </div>
+</header>
+<nav class="stepbar" aria-label="作業の順番">
+  
+    <a href="/lots" class="step" data-step="1">
+      <span class="dot">1</span>
+      <span class="txt"><span class="lbl">ロット・板</span><span class="st" data-st="1"></span></span>
+    </a>
+  
+    <a href="/analysis" class="step" data-step="2">
+      <span class="dot">2</span>
+      <span class="txt"><span class="lbl">歪・板厚</span><span class="st" data-st="2"></span></span>
+    </a>
+  
+    <a href="/got" class="step" data-step="3">
+      <span class="dot">3</span>
+      <span class="txt"><span class="lbl">GOT補正</span><span class="st" data-st="3"></span></span>
+    </a>
+  
+    <a href="/report" class="step cur" data-step="4" aria-current="step">
+      <span class="dot">4</span>
+      <span class="txt"><span class="lbl">帳票</span><span class="st" data-st="4"></span></span>
+    </a>
+  
+    <a href="/hiki" class="step" data-step="5">
+      <span class="dot">5</span>
+      <span class="txt"><span class="lbl">引当・積合せ</span><span class="st" data-st="5"></span></span>
+    </a>
+  
+</nav>
+<main id="main" data-step="4">
+  <div class="page-head">
+    <h1 class="page-title">帳票(AIM実績)</h1>
+    
+  </div>
+  
+<div class="panel toolbar" style="margin-bottom:8px">
+  <strong id="target" class="muted">ロットが選ばれていません(工程①で選択)</strong>
+  <button type="button" class="btn primary strong" id="btnBuild">帳票出力</button>
+  <details class="menu" id="optMenu">
+    <summary class="btn">出力オプション ▾</summary>
+    <div class="menu-body opts">
+      <label><input type="checkbox" id="optForceHigh"> 用途コードに関係なく高精度品として扱う</label>
+      <div class="seg" role="radiogroup" aria-label="ロットNo変換">
+        <span class="seg-l">ロットNo変換</span>
+        <label><input type="radio" name="optLot" value="1" checked><span>有</span></label>
+        <label><input type="radio" name="optLot" value="0"><span>無</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="並び替え">
+        <span class="seg-l">並び替え</span>
+        <label><input type="radio" name="optSort" value="1" checked><span>有</span></label>
+        <label><input type="radio" name="optSort" value="0"><span>無</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="梱包枚数指定">
+        <span class="seg-l">梱包枚数指定</span>
+        <label><input type="radio" name="optPack" value="1"><span>する</span></label>
+        <label><input type="radio" name="optPack" value="0" checked><span>しない</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="板厚minmaxの丸め">
+        <span class="seg-l">板厚min/max</span>
+        <label><input type="radio" name="optRound" value="as_is" checked><span>そのまま</span></label>
+        <label><input type="radio" name="optRound" value="round"><span>四捨五入</span></label>
+        <label><input type="radio" name="optRound" value="outward"><span>min切捨・max切上</span></label>
+      </div>
+      <p class="small muted" style="margin:0">梱包枚数指定「する」は並び替え「有」になります(VBA と同じ)。</p>
+    </div>
+  </details>
+  <button type="button" class="btn" id="btnRecount" disabled>再カウント</button>
+  <span class="grow"></span>
+  <button type="button" class="btn" id="btnPrint" disabled>印刷用ページ</button>
+  <button type="button" class="btn" id="btnExcel" disabled>Excelで保存</button>
+</div>
+<p class="small" id="reportInfo" style="margin:0 0 8px"></p>
+<div class="rp-layout">
+  <section class="panel rp-sheet">
+    <div class="row" style="align-items:center;gap:14px;margin-bottom:6px">
+      <h2 style="margin:0">帳票シート</h2>
+      <label class="small"><input type="checkbox" id="showHidden"> 非表示の列(B:C・G:K・O)</label>
+      <label class="small"><input type="checkbox" id="showJudge"> 測定の判定(AD:AQ)</label>
+      <label class="small"><input type="checkbox" id="showTime"> 時刻(AR:BI)</label>
+      <span class="small muted">セルをダブルクリックすると書き換えられます(Excel と同じく数字は数値になります)。</span>
+    </div>
+    <div class="scroll rp-scroll" id="sheet"><p class="muted">帳票はまだありません。ロットを選んで「帳票出力」を押してください。</p></div>
+  </section>
+  <aside class="rp-side">
+    <section class="panel" id="packPanel">
+      <h2>梱包枚数指定 <span class="small muted" id="lotTmp"></span></h2>
+      <div class="small muted" id="tempAtu"></div>
+      <div class="packgrid" id="packGrid"></div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button type="button" class="btn primary" data-op="pack">梱包確定</button>
+        <button type="button" class="btn" data-op="border_reset">枠線リセット</button>
+        <button type="button" class="btn" data-op="packing_sort">梱包の並び替え</button>
+      </div>
+      <div class="row" style="gap:6px;margin-top:6px">
+        <button type="button" class="btn" data-op="form_dblclick" title="UserForm3 のダブルクリック">再カウントして枚数を更新</button>
+        <button type="button" class="btn" data-op="uf_update" title="UserForm3 の更新ボタン(梱包の振り分けは初期化)">更新</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>判定の補正</h2>
+      <div class="col" style="gap:6px">
+        <button type="button" class="btn" data-op="tolerance">公差外塗りつぶし</button>
+        <button type="button" class="btn" data-op="ng">NG公差外チェック(判定を廃棄へ)</button>
+        <button type="button" class="btn" data-op="mid">高精度外れ(判定を中精度へ)</button>
+        <button type="button" class="btn" data-op="high">高精度公差チェック</button>
+        <button type="button" class="btn" data-op="stack">全数を上位判定へ積み上げ</button>
+        <p class="small muted" style="margin:0">「高精度公差チェック」「積み上げ」は、用途コードが高精度以外のロットをすべて高精度へ積み上げるとき用。</p>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>色設定</h2>
+      <label class="small"><input type="checkbox" id="cb1"> 梱包内の最大・最小に下線</label><br>
+      <label class="small"><input type="checkbox" id="cb2"> 塗りつぶす</label><br>
+      <label class="small"><input type="checkbox" id="cb3"> 最大・最小値を集計欄に書き出す</label>
+      <div class="row" style="align-items:center;gap:6px;margin-top:6px">
+        <label class="small">R<input type="text" id="rgbR" class="num" style="width:4.5em"></label>
+        <label class="small">G<input type="text" id="rgbG" class="num" style="width:4.5em"></label>
+        <label class="small">B<input type="text" id="rgbB" class="num" style="width:4.5em"></label>
+        <span class="swatch" id="swatch"></span>
+      </div>
+      <p class="small muted" style="margin:4px 0 0">0〜255 の間で入力</p>
+    </section>
+  </aside>
+</div>
+
+</main>
+<footer class="stepfoot">
+  
+    <a class="btn" href="/got">← 戻る</a>
+    <span class="hint">帳票出力・再カウント・梱包振り分けをしたら次へ。</span>
+    <a class="btn go" id="nextBtn" href="/hiki">次へ：引当・積合せ →</a>
+  
+</footer>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="offline" id="offline" hidden><span id="offlineText">ツールに接続できません。終了している場合は、起動アイコンから起動し直してください。</span><button type="button" class="btn" id="reloadBtn">再読込</button></div>
+<dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost" id="askCancel">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
+<script>window.APP = {token: "golden-token", version: "1.5.7", screen: "report", step: 4, screenId: "{SCREEN}", aliveMs: 20000};</script>
+
+<script type="module" src="/static/js/app.js"></script>
+<script type="module" src="/static/js/views/report.js?v=1.5.7"></script>
+</body>
+</html>

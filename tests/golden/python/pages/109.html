@@ -1,0 +1,36 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>表題</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:"Meiryo UI","Meiryo","Yu Gothic UI",sans-serif;color:#000;font-size:9pt}
+.sheet{page-break-after:always;position:relative;overflow:hidden}
+.sheet:last-child{page-break-after:auto}
+.ph{display:flex;justify-content:space-between;font-size:8pt;margin-bottom:2mm}
+.fit{transform-origin:top left}
+table.g{border-collapse:collapse}
+table.g td,table.g th{border:1px solid #000;padding:1px 3px;font-variant-numeric:tabular-nums}
+table.g th{background:#f0f0f0}
+.r{text-align:right}.c{text-align:center}.b{font-weight:bold}
+.red{color:#c00}.blue{color:#00f}
+.printbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;padding:8px 12px;
+  background:#1f2933;color:#fff;font:14px "Meiryo UI",sans-serif;margin:-12px -12px 12px}
+.printbar button{font:inherit;padding:6px 14px;border-radius:4px;border:1px solid #9aa5b1;background:#fff;color:#1f2933;cursor:pointer}
+.printbar button.primary{background:#2f5f9e;color:#fff;border-color:#2f5f9e}
+.printbar .note{opacity:.8;font-size:12px}
+@media screen{body{background:#e5e7eb;padding:12px}.sheet{background:#fff;margin:0 auto 12px;box-shadow:0 1px 4px rgba(0,0,0,.3)}}
+@media print{.printbar{display:none}body{background:#fff}}
+
+.xp{position:absolute;transform-origin:top left;overflow:visible}
+table.xs{border-collapse:collapse;table-layout:fixed;color:#000}
+table.xs td{padding:0 2px;overflow:hidden;line-height:1.15}
+.shp{position:absolute;display:flex;box-sizing:border-box;line-height:1.2;white-space:pre-wrap}
+.shp.oval{border-radius:50%;align-items:center;justify-content:center;text-align:center}
+.shp.tb{align-items:flex-start;justify-content:flex-start;padding:3.6pt 7.2pt}
+.shp.rc{padding:3.6pt 7.2pt}
+.shp.pic svg{display:block}
+.pg{position:relative;overflow:hidden;background:#fff;page-break-after:always}
+.pg:last-child{page-break-after:auto}
+body.embed{padding:0;background:#fff}
+body.embed .printbar{display:none}
+body.embed .pg{box-shadow:none;margin:0 0 6px;outline:1px solid #cbd2d9}
+@page{size:A4 landscape;margin:6.0mm 6.0mm 6.0mm 6.0mm}@media screen{.pg{width:297.0mm;height:210.0mm;margin:0 auto 12px;box-shadow:0 1px 4px rgba(0,0,0,.3)}.pg>.in{position:absolute;left:6.0mm;top:6.0mm;right:6.0mm;bottom:6.0mm}}@media print{.pg{width:285.0mm;height:197.5mm}.pg>.in{position:absolute;inset:0}}</style></head><body><div class="printbar"><button type="button" class="primary" id="doPrint">印刷する</button><button type="button" id="doClose">閉じる</button><span class="note">印刷ダイアログで用紙(A4・横)と倍率「100%(既定)」を確認してください。</span></div><div class="pg"><div class="in"><div class="xp" style="left:0.00pt;top:0.00pt;width:867.0pt;height:655.15pt;transform:scale(0.8567)"><table class="xs"><colgroup><col style="width:433.5pt"><col style="width:433.5pt"></colgroup><tr style="height:84.95pt"><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:11.0pt;text-align:center;vertical-align:middle;white-space:pre;border-right:1px solid #000"></td><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:38.0pt;text-align:left;vertical-align:middle;white-space:pre;border-left:1px solid #000">引当前  AIM済</td></tr><tr style="height:113.25pt"><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:57.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-right:1px solid #000">A面208PRFI</td><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:57.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-left:1px solid #000"></td></tr><tr style="height:84.95pt"><td style="font-family:'HG丸ｺﾞｼｯｸM-PRO','HGMaruGothicMPRO','メイリオ','Meiryo',sans-serif;font-size:48.0pt;text-align:right;vertical-align:middle;white-space:pre-wrap;border-right:1px solid #000"></td><td style="font-family:'HG丸ｺﾞｼｯｸM-PRO','HGMaruGothicMPRO','メイリオ','Meiryo',sans-serif;font-size:48.0pt;text-align:right;vertical-align:middle;white-space:pre-wrap;border-left:1px solid #000"></td></tr><tr style="height:113.25pt"><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:42.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-right:1px solid #000">10.0×1528×3053</td><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:42.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-left:1px solid #000">10.0×1528×3053</td></tr><tr style="height:145.5pt"><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:36.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-right:1px solid #000">調整 923
+[EX]</td><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:36.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-left:1px solid #000"></td></tr><tr style="height:113.25pt"><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:55.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-right:1px solid #000">H573N51</td><td style="font-family:'メイリオ','Meiryo',sans-serif;font-size:55.0pt;text-align:center;vertical-align:middle;white-space:pre-wrap;border-left:1px solid #000">H573N52</td></tr></table></div></div></div><script>(function(){var p=document.getElementById('doPrint');if(p)p.addEventListener('click',function(){window.print();});var c=document.getElementById('doClose');if(c)c.addEventListener('click',function(){(window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke('close_window'):window.close());});function fit(){var tds=document.querySelectorAll('table.xs td');for(var i=0;i<tds.length;i++){var td=tds[i];if(!td.textContent)continue;var tr=td.parentNode;var hpt=parseFloat(tr.style.height)||0;var hpx=hpt*96/72;var span=td.rowSpan>1;var fs=parseFloat(getComputedStyle(td).fontSize);var n=0;while(n<60&&fs>4&&(td.scrollWidth>td.clientWidth+1||(!span&&hpx&&td.offsetHeight>hpx+1))){fs-=0.5;td.style.fontSize=fs+'px';td.style.lineHeight='1.1';n++;}}}fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();</script></body></html>

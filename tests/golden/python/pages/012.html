@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>引当・積合せ | AIM検査データツール</title>
+<link rel="stylesheet" href="/static/css/app.css?v=1.5.7">
+
+<script>
+/* デスクトップ版(Tauri)のときだけ: 帳票などの別窓を外枠に開いてもらう(外枠の窓は新しいタブを持たない) */
+(function(){var T=window.__TAURI__;if(!(T&&T.core&&T.core.invoke))return;document.documentElement.classList.add("desktop");
+var orig=window.open;window.open=function(url,target,feat){try{var u=new URL(url,location.href);
+if(u.origin===location.origin){T.core.invoke("open_window",{url:u.pathname+u.search,title:null});return null;}}catch(e){}
+return orig.call(window,url,target,feat);};})();
+</script>
+</head>
+<body>
+<style>#jsfail{visibility:hidden;animation:jsfailShow 0s linear 2.5s forwards}@keyframes jsfailShow{to{visibility:visible}}</style>
+<div id="jsfail" style="background:#b3261e;color:#fff;padding:10px 16px;font-size:15px;line-height:1.6">
+  画面の部品(JavaScript)が動いていません。このままでは操作できません。<br>
+  <span style="font-size:13px">数秒たってもこの帯が消えないときは、ツールを終了して起動し直してください。直らないときは
+  <a href="/diag" style="color:#fff;text-decoration:underline">診断ページ</a>を開き、表示された内容を知らせてください。</span>
+</div>
+<header class="ribbon">
+  <div class="brand">AIM検査データツール <span class="ver">VER1.5.7</span></div>
+  <nav class="tools" aria-label="管理">
+    <span class="tools-lbl">管理</span>
+    
+      <a href="/calibration" class="btn ghost" title="校正値Load・Save・判定">校正記録</a>
+    
+      <a href="/zeropoint" class="btn ghost" title="DebugHizumiHosei の確認">定盤ゼロ点</a>
+    
+      <a href="/checksheet" class="btn ghost" title="目視チェックの用紙(印刷)">目視チェックシート</a>
+    
+      <a href="/settings" class="btn ghost" title="参照先・出力先・引当DB">設定</a>
+    
+  </nav>
+  <div class="ribbon-actions">
+    <span class="clock" id="clock" aria-label="現在時刻"></span>
+    <button type="button" class="btn ghost" id="themeBtn" title="表示の明るさ">表示</button>
+    <button type="button" class="btn ghost" id="quitBtn">終了</button>
+  </div>
+</header>
+<nav class="stepbar" aria-label="作業の順番">
+  
+    <a href="/lots" class="step" data-step="1">
+      <span class="dot">1</span>
+      <span class="txt"><span class="lbl">ロット・板</span><span class="st" data-st="1"></span></span>
+    </a>
+  
+    <a href="/analysis" class="step" data-step="2">
+      <span class="dot">2</span>
+      <span class="txt"><span class="lbl">歪・板厚</span><span class="st" data-st="2"></span></span>
+    </a>
+  
+    <a href="/got" class="step" data-step="3">
+      <span class="dot">3</span>
+      <span class="txt"><span class="lbl">GOT補正</span><span class="st" data-st="3"></span></span>
+    </a>
+  
+    <a href="/report" class="step" data-step="4">
+      <span class="dot">4</span>
+      <span class="txt"><span class="lbl">帳票</span><span class="st" data-st="4"></span></span>
+    </a>
+  
+    <a href="/hiki" class="step cur" data-step="5" aria-current="step">
+      <span class="dot">5</span>
+      <span class="txt"><span class="lbl">引当・積合せ</span><span class="st" data-st="5"></span></span>
+    </a>
+  
+</nav>
+<main id="main" data-step="5">
+  <div class="page-head">
+    <h1 class="page-title">引当・積合せ</h1>
+    
+  </div>
+  
+<section class="panel" style="margin-bottom:10px">
+  <div class="row" style="align-items:center;gap:10px">
+    <h2 style="margin:0">仕掛データ</h2>
+    <span class="small muted" id="mode"></span>
+    <span class="grow"></span>
+    <button type="button" class="btn primary strong" id="btnBoth">両方を取り込む</button>
+    <button type="button" class="btn" data-kind="hiki">引当表作成</button>
+    <button type="button" class="btn" data-kind="order">オーダー更新</button>
+    <a class="btn ghost" href="/settings">読み方・参照先の設定</a>
+  </div>
+  <div class="shk-cards" id="cards"></div>
+  <p class="small muted" style="margin:6px 0 0">取り込んだ一覧はこの PC に残ります。ネットワークや当日のファイルが無いときも、前回取り込んだ一覧で引当を確かめられます。</p>
+</section>
+<section class="panel" style="margin-bottom:10px">
+  <div class="row" style="align-items:center;gap:10px">
+    <h2 style="margin:0">この帳票のロットの引当</h2>
+    <span class="small muted" id="lots"></span>
+  </div>
+  <div class="scroll" id="lotTable" style="margin-top:6px"></div>
+</section>
+<section class="panel" style="margin-bottom:10px" id="hyPanel">
+  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">表題・積合せ票</h2>
+    <span class="small muted" id="hyInfo"></span>
+    <span class="grow"></span>
+    <label class="small" title="引当データがなくても表題をまとめたいとき(中精度側を高精度側から写す。K 印は付けない)">
+      <input type="checkbox" id="giji"> 疑似引当</label>
+    <button type="button" class="btn primary strong" data-hy="paste" title="シートコピー → ロット検索 → オーダー毎VC → 表題書き写し → 積合せ票発行">貼付け出力</button>
+    <button type="button" class="btn" data-hy="simple" title="ロット検索 → オーダー毎VC → 積合せ票発行 → 表題1枚で出力(下の候補で選んだロット)">簡易貼付け出力</button>
+  </div>
+  <div class="hy-grid">
+    <div>
+      <div class="row" style="align-items:center;gap:8px">
+        <b class="small">積合せの候補(同じ板厚の直近ロット)</b>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" data-hy="candidates">候補を読み直す</button>
+        <button type="button" class="btn sm ghost" data-hy="clear_select">選択を外す</button>
+      </div>
+      <div class="scroll" id="hyItems" style="max-height:260px;margin-top:4px"></div>
+      <p class="small muted" style="margin:4px 0 0">簡易貼付け出力は、ここで選んだロット(最大7つ)を「表題_2」に並べ、積合せ票にロット数と一覧を入れます。</p>
+    </div>
+    <div>
+      <div class="row" style="align-items:center;gap:8px">
+        <div class="seg" role="radiogroup" aria-label="シート" id="hyTabs"></div>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" id="hyPrint">印刷ページを開く</button>
+      </div>
+      <div id="hyPreview" class="hy-preview"><p class="muted small">まだ作っていません。</p></div>
+    </div>
+  </div>
+</section>
+<details class="panel" id="listPanel">
+  <summary><b>一覧を見る</b> <span class="small muted">(引当一覧 136 列・オーダー一覧 50 列。VBA のシートと同じ)</span></summary>
+  <div class="row" style="align-items:center;gap:8px;margin-top:8px">
+    <div class="seg" role="radiogroup" aria-label="一覧">
+      <label><input type="radio" name="listKind" value="hiki" checked><span>引当一覧</span></label>
+      <label><input type="radio" name="listKind" value="order"><span>オーダー一覧</span></label>
+    </div>
+    <input type="text" id="q" placeholder="ロットNo・オーダーNo などで絞り込み" style="flex:1">
+    <span class="small muted" id="listInfo"></span>
+    <button type="button" class="btn sm" id="prev">前へ</button>
+    <button type="button" class="btn sm" id="next">次へ</button>
+  </div>
+  <div class="scroll" id="list" style="max-height:60vh;margin-top:6px"></div>
+</details>
+
+</main>
+<footer class="stepfoot">
+  
+    <a class="btn" href="/report">← 戻る</a>
+    <span class="hint">仕掛データを取り込み、表題・積合せ票を出して印刷したら次のロットへ。</span>
+    <a class="btn go" id="nextBtn" href="/lots">次のロットへ →</a>
+  
+</footer>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="offline" id="offline" hidden><span id="offlineText">ツールに接続できません。終了している場合は、起動アイコンから起動し直してください。</span><button type="button" class="btn" id="reloadBtn">再読込</button></div>
+<dialog id="askbox"><form method="dialog"><p id="askText"></p><input id="askInput" autocomplete="off"><menu><button value="cancel" class="btn ghost" id="askCancel">やめる</button><button value="ok" class="btn primary" id="askOk">OK</button></menu></form></dialog>
+<script>window.APP = {token: "golden-token", version: "1.5.7", screen: "hiki", step: 5, screenId: "{SCREEN}", aliveMs: 20000};</script>
+
+<script type="module" src="/static/js/app.js"></script>
+<script type="module" src="/static/js/views/hiki.js?v=1.5.7"></script>
+</body>
+</html>

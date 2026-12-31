@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="24" uniqueCount="24"><si><t xml:space="preserve">【歪情報】</t></si><si><t xml:space="preserve">異常値発生場所（データ置き換え済み）</t></si><si><t xml:space="preserve">平均値</t></si><si><t xml:space="preserve">μm</t></si><si><t xml:space="preserve">LOT情報 [117]  2026/09/29  H573N50  P001</t></si><si><t xml:space="preserve">最大値</t></si><si><t xml:space="preserve">座標(mm)</t></si><si><t xml:space="preserve">最小値</t></si><si><t xml:space="preserve">差</t></si><si><t xml:space="preserve">幅反り</t></si><si><t xml:space="preserve">丈反り</t></si><si><t xml:space="preserve">歪算出</t></si><si><t xml:space="preserve">LT</t></si><si><t xml:space="preserve">LU</t></si><si><t xml:space="preserve">LD</t></si><si><t xml:space="preserve">UP</t></si><si><t xml:space="preserve">CT</t></si><si><t xml:space="preserve">DW</t></si><si><t xml:space="preserve">RU</t></si><si><t xml:space="preserve">RD</t></si><si><t xml:space="preserve">RT</t></si><si><t xml:space="preserve">【板厚情報】</t></si><si><t xml:space="preserve">座標</t></si><si><t xml:space="preserve">歪算出計算式について。左上を(0,0)とし、
+下記座標データの最大-最小を各ポイントの歪としています。
+2D対象座標LT=39,3 39,4 39,5 39,6 39,7 39,8 39,9 39,10 39,11 39,12 39,13 39,14 39,15 39,16 39,17
+2D対象座標LU=23,8 25,7 27,6 29,5 31,4 33,3 35,2
+2D対象座標LD=23,12 25,13 27,14 29,15 31,16 33,17 35,18
+2D対象座標UP=13,19 14,19 15,19 16,19 17,19 18,19 19,19 20,19 21,19 22,19 23,19 24,19 25,19 26,19 27,19
+2D対象座標CT=20,3 20,4 20,5 20,6 20,7 20,8 20,9 20,10 20,11 20,12 20,13 20,14 20,15 20,16 20,17
+2D対象座標DW=13,1 14,1 15,1 16,1 17,1 18,1 19,1 20,1 21,1 22,1 23,1 24,1 25,1 26,1 27,1
+2D対象座標RU=5,2 7,3 9,4 11,5 13,6 15,7 17,8
+2D対象座標RT=1,3 1,4 1,5 1,6 1,7 1,8 1,9 1,10 1,11 1,12 1,13 1,14 1,15 1,16 1,17
+2D対象座標RD=5,18 7,17 9,16 11,15 13,14 15,13 17,12</t></si></sst>
