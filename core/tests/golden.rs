@@ -102,7 +102,15 @@ fn norm_str(s: &str, dirs: &[(String, String)]) -> String {
 
 fn norm(v: &Value, dirs: &[(String, String)]) -> Value {
     match v {
-        Value::String(s) => Value::String(norm_str(s, dirs)),
+        Value::String(s) => {
+            let t = norm_str(s, dirs);
+            // 見本は Linux で作った(区切りは /)。Windows の Rust 版は Python 版と同じく \\ で区切るので、場所の印のある文字だけそろえる
+            if cfg!(windows) && dirs.iter().any(|(k, _)| t.contains(&format!("{{{k}}}"))) {
+                Value::String(t.replace('\\', "/"))
+            } else {
+                Value::String(t)
+            }
+        }
         Value::Array(a) => Value::Array(a.iter().map(|x| norm(x, dirs)).collect()),
         Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), norm(x, dirs))).collect()),
         o => o.clone(),
@@ -226,6 +234,8 @@ fn 見本と同じ() {
     let data = world.dirs.iter().find(|(k, _)| k == "DATA").unwrap().1.clone();
     std::env::set_var("INSPECTION_TOOL_DATA_DIR", &data);
     std::env::set_var("AIM_TOOL_FAKE_NOW", "2026-11-23 10:00:00");
+    // 見本を作った PC の名前(DB の updated_by・pc などに入る)。Windows の Actions でも同じにする
+    std::env::set_var("COMPUTERNAME", "vm");
     std::env::set_var("AIM_TOOL_NO_SHUTDOWN", "1");
     let gdir = root().join("tests").join("golden").join("python");
     let steps: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(gdir.join("steps.json")).unwrap()).unwrap();

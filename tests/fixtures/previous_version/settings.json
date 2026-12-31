@@ -1,0 +1,11 @@
+{
+  "nas_data_dir": "/tmp/aim_golden_55i7zx2b/nas",
+  "kousei_dir": "/tmp/aim_golden_55i7zx2b/kousei",
+  "hizumi_hosei_dir": "/tmp/aim_golden_55i7zx2b/nas/Hizumi",
+  "shikake_db_dir": "/tmp/aim_golden_55i7zx2b/shikake/なし",
+  "shikake_text_dir": "/tmp/aim_golden_55i7zx2b/shikake",
+  "calib_output_dirs": [
+    "/tmp/aim_golden_55i7zx2b/out/校正履歴"
+  ],
+  "excel_output_dir": "/tmp/aim_golden_55i7zx2b/out/AIM出力"
+}

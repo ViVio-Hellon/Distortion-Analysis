@@ -115,6 +115,7 @@ def main() -> int:
     base = tempfile.mkdtemp(prefix="aim_golden_")
     dirs = build_world(base)
     os.environ["INSPECTION_TOOL_DATA_DIR"] = dirs["DATA"]
+    os.environ["COMPUTERNAME"] = "vm"             # DB に入る PC の名前を決まった値に(Rust の試験も同じ)
     sys.path.insert(0, ROOT)
     sys.path.insert(0, GOLDEN)
     import scenario  # tests/golden/scenario.py
@@ -172,6 +173,17 @@ def main() -> int:
         json.dump(records, f, ensure_ascii=False, indent=1)
     with open(os.path.join(OUT, "db.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(normalize(dump_db(os.path.join(dirs["DATA"], "inspection.db")), dirs), f, ensure_ascii=False, indent=1)
+    # 前の版(Python)が残したデータの場所の写し(Rust 版が同じ形のまま読めるかの試験に使う)
+    prev = os.path.join(ROOT, "tests", "fixtures", "previous_version")
+    shutil.rmtree(prev, ignore_errors=True)
+    os.makedirs(prev)
+    src = sqlite3.connect(os.path.join(dirs["DATA"], "inspection.db"))
+    dst = sqlite3.connect(os.path.join(prev, "inspection.db"))
+    src.backup(dst)
+    dst.execute("PRAGMA journal_mode=DELETE")
+    dst.close()
+    src.close()
+    shutil.copyfile(os.path.join(dirs["DATA"], "settings.json"), os.path.join(prev, "settings.json"))
     listed = dump_files(dirs["OUT"], os.path.join(OUT, "files"))
     with open(os.path.join(OUT, "files.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(listed, f, ensure_ascii=False, indent=1)
