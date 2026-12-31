@@ -36,7 +36,7 @@ pub fn dispatch(app: &App, ctx: &Ctx) -> Option<ApiResult> {
             let (f, l, pl, t) = ctx.lot_args();
             crate::analysis::itaatsu_only(&f, &l, &pl, t).map(|v| Resp::json(200, &v))
         }
-        _ => return crate::api_got::dispatch(ctx).or_else(|| crate::api_calib::dispatch(ctx)).or_else(|| crate::report::dispatch(ctx)).or_else(|| crate::api_reports::dispatch(ctx)).or_else(|| crate::api_more::dispatch(app, ctx)),
+        _ => return crate::api_got::dispatch(ctx).or_else(|| crate::api_calib::dispatch(ctx)).or_else(|| crate::report::dispatch(ctx)).or_else(|| crate::shikake_service::dispatch(ctx)).or_else(|| crate::api_reports::dispatch(ctx)).or_else(|| crate::api_more::dispatch(app, ctx)),
     };
     Some(r)
 }
