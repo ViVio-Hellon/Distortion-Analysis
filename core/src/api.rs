@@ -29,6 +29,13 @@ pub fn dispatch(app: &App, ctx: &Ctx) -> Option<ApiResult> {
             let (f, l, pl, t) = ctx.lot_args();
             crate::lot::jyouban_text(&f, &l, &pl, t).map(|s| Resp::new(200, "text/plain; charset=utf-8", s.into_bytes()))
         }
+        ("POST", "/api/analysis/main") => an(ctx, crate::analysis::main_extract),
+        ("POST", "/api/analysis/auto") => an(ctx, crate::analysis::auto_view),
+        ("POST", "/api/analysis/hizumi") => an(ctx, crate::analysis::hizumi_only),
+        ("POST", "/api/analysis/itaatsu") => {
+            let (f, l, pl, t) = ctx.lot_args();
+            crate::analysis::itaatsu_only(&f, &l, &pl, t).map(|v| Resp::json(200, &v))
+        }
         _ => return crate::api_more::dispatch(app, ctx),
     };
     Some(r)
@@ -45,4 +52,11 @@ fn plate_image(ctx: &Ctx) -> ApiResult {
     let mut r = Resp::new(200, &mime, data);
     r.set_header("Cache-Control", "private, max-age=3600");
     Ok(r)
+}
+
+type AnFn = fn(&str, &str, &str, bool, bool) -> Result<serde_json::Value, crate::router::ApiError>;
+
+fn an(ctx: &Ctx, f: AnFn) -> ApiResult {
+    let (fo, l, pl, t) = ctx.lot_args();
+    f(&fo, &l, &pl, t, ctx.flag("anomaly", true)).map(|v| Resp::json(200, &v))
 }

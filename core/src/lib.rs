@@ -32,3 +32,6 @@ pub mod plate_images;
 pub mod pyset;
 pub mod pystr;
 pub mod api_more;
+pub mod analysis;
+pub mod hizumi;
+pub mod itaatsu;

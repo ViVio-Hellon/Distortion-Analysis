@@ -357,6 +357,23 @@ pub fn read_itainfo_cells(path: &str) -> std::io::Result<Vec<Vec<V>>> {
 // JYOUBAN.csv
 // ---------------------------------------------------------------------------
 
+/// JYOUBAN の読み取りの失敗。Jyouban は「歪の部分が無い」(画面には「データがありません」)、
+/// Value は数値にならない値(Python では想定外のエラー)
+#[derive(Debug, Clone)]
+pub enum JErr {
+    Jyouban(String),
+    Value(String),
+}
+
+impl From<JErr> for ApiError {
+    fn from(e: JErr) -> ApiError {
+        match e {
+            JErr::Jyouban(_) => ApiError::new("データがありません", 422, "no_data"),
+            JErr::Value(m) => ApiError::new(format!("処理中にエラーが起きました。{m}"), 500, "unexpected"),
+        }
+    }
+}
+
 pub const SECTION_NAMES: [&str; 8] = ["HABA", "TAKE", "LATERALBOW", "DIAGONAL", "HABASORI", "TAKESORI", "HIZUMI", "OBLIQUEHIZUMI"];
 
 #[derive(Clone, Debug)]
@@ -401,15 +418,15 @@ impl Jyouban {
         }
         out
     }
-    pub fn hizumi_header(&self) -> Result<(i64, i64), ApiError> {
-        let r = self.find("HIZUMI").ok_or_else(|| ApiError::refused("HIZUMI データがありません"))? as i64;
-        let ny = vba::to_double(&self.cell(r + 1, 1)).map_err(ApiError::refused)?;
-        let nx = vba::to_double(&self.cell(r + 1, 2)).map_err(ApiError::refused)?;
+    pub fn hizumi_header(&self) -> Result<(i64, i64), JErr> {
+        let r = self.find("HIZUMI").ok_or_else(|| JErr::Jyouban("HIZUMI データがありません".into()))? as i64;
+        let ny = vba::to_double(&self.cell(r + 1, 1)).map_err(JErr::Value)?;
+        let nx = vba::to_double(&self.cell(r + 1, 2)).map_err(JErr::Value)?;
         Ok((ny.trunc() as i64, nx.trunc() as i64))
     }
     /// OBLIQUEHIZUMI の9値
-    pub fn oblique(&self) -> Result<Vec<(String, V)>, ApiError> {
-        let r = self.find("OBLIQUEHIZUMI").ok_or_else(|| ApiError::refused("OBLIQUEHIZUMI データがありません"))? as i64;
+    pub fn oblique(&self) -> Result<Vec<(String, V)>, JErr> {
+        let r = self.find("OBLIQUEHIZUMI").ok_or_else(|| JErr::Jyouban("OBLIQUEHIZUMI データがありません".into()))? as i64;
         Ok((1..10)
             .map(|a| {
                 let name = self.cell(r + a, 1);
