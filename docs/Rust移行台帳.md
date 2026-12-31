@@ -50,13 +50,14 @@ Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 
 | 17 | 表題・積合せ票(`hyoudai`・`hyoudai_service`) | 784 | 15・16 | 済(見本と同じ) |
 | 18 | 起動・停止・状態(連携契約 v1) | 約1,300 | ランチャー | 済(契約の確認は Windows の Actions) |
 
-## 3. API(56 経路。経路・方式・応答の形を変えない)
+## 3. API(56 経路 + 画面の覚え 2 経路。経路・方式・応答の形を変えない)
 
 | 方式 | 経路 | 機能 |
 |---|---|---|
 | GET | `/`・`/<画面>`(lots analysis got calibration zeropoint settings report hiki pending checksheet) | 画面 |
 | GET | `/viewer/embed`・`/static/*`・`/diag` | 3D 表示・部品・診断 |
 | GET | `/api/health` | 契約 §4(`app_id`・`pid`・`ready`・`mode`・`version`) |
+| GET・POST | `/api/ui-state` | 画面の覚え(localStorage の aim. の値)を DB にも置く(Rust へ移すときに足した。Python 版にも足して見本を作った) |
 | POST | `/api/alive`・`/api/shutdown` | 画面の合図・終了 |
 | GET | `/api/lots` `/api/lot` `/api/plate` `/api/plate/images` `/api/plate/image` `/api/progress` `/api/jyouban/raw` | ロット・板 |
 | POST | `/api/analysis/main` `auto` `hizumi` `itaatsu` | 歪・板厚 |

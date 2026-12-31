@@ -162,7 +162,7 @@ fn veq(a: &V, b: &V) -> bool {
 
 pub fn check_hikmw(rows: &mut [Row]) -> Result<(), E> {
     for r in 1..=rows.len() {
-        let (mut hjm, mut hjw, hjtm, hjtw, acm, acw, mut nm, mut nw): (i64, i64, i64, i64, i64, i64, i64, i64);
+        let (mut hjm, mut hjw, hjtm, hjtw, acm, acw, nm, nw): (i64, i64, i64, i64, i64, i64, i64, i64);
         let mut dead = String::new();
         let kb = cstr(&g(&rows[r - 1], 19));
         let same = r >= 2 && veq(&g(&rows[r - 1], 3), &g(&rows[r - 2], 3));

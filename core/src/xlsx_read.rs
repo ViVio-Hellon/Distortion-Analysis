@@ -187,7 +187,7 @@ fn read_sheet_inner(path: &str, name: &str) -> Result<BTreeMap<(i64, i64), V>, S
     let (mut in_c, mut in_v, mut in_t) = (false, false, false);
     let (mut cref, mut ctype, mut cs) = (String::new(), String::new(), 0usize);
     let (mut vtext, mut has_v, mut tt) = (String::new(), false, String::new());
-    let mut finish = |cref: &str, ctype: &str, cs: usize, has_v: bool, vtext: &str, tt: &str, out: &mut BTreeMap<(i64, i64), V>| {
+    let finish = |cref: &str, ctype: &str, cs: usize, has_v: bool, vtext: &str, tt: &str, out: &mut BTreeMap<(i64, i64), V>| {
         let Some(k) = crate::xlsx::split_ref(cref) else { return };
         match ctype {
             "s" if has_v => {
