@@ -359,6 +359,9 @@ fn 見本と同じ() {
     let _ = std::fs::create_dir_all(rp.parent().unwrap());
     std::fs::write(&rp, report.join("\n")).unwrap();
     println!("{}", report[0]);
+    for l in report.iter().filter(|l| l.starts_with('×')) {
+        println!("{}", l.chars().take(600).collect::<String>());
+    }
 
     let must: Vec<String> = std::fs::read_to_string(root().join("core").join("tests").join("golden_must_pass.txt"))
         .unwrap_or_default()
