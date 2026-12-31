@@ -1,0 +1,27 @@
+//! AIM検査データツールの中身(業務の処理と画面の振り分け)。窓(Tauri)には依存しない。
+//! デスクトップ版(src-tauri)とブラウザ版(--browser、Axum)の両方がこれを使う。
+
+pub mod clock;
+pub mod config;
+pub mod db;
+pub mod logs;
+pub mod pyjson;
+pub mod pyval;
+pub mod reach;
+pub mod settings;
+pub mod value;
+pub mod vba;
+pub mod api;
+pub mod control;
+pub mod oplog;
+pub mod pages;
+pub mod pypath;
+pub mod router;
+pub mod routes;
+
+static STARTED: once_cell::sync::Lazy<std::time::Instant> = once_cell::sync::Lazy::new(std::time::Instant::now);
+
+/// プロセスが起きた時刻(health の稼働秒)
+pub fn control_started() -> std::time::Instant {
+    *STARTED
+}

@@ -1,0 +1,17 @@
+# 見本と同じでなければならない手順(Rust に移すたびに増やす。全部移したら * の1行にする)
+設定: 参照先と保存先
+設定を開く
+トークンなし
+health
+画面 /
+画面 /lots
+画面 /analysis
+画面 /got
+画面 /calibration
+画面 /zeropoint
+画面 /settings
+画面 /report
+画面 /hiki
+画面 /pending
+画面 /checksheet
+画面 /viewer/embed
