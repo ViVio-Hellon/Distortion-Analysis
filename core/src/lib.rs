@@ -25,3 +25,10 @@ static STARTED: once_cell::sync::Lazy<std::time::Instant> = once_cell::sync::Laz
 pub fn control_started() -> std::time::Instant {
     *STARTED
 }
+pub mod docs;
+pub mod lot;
+pub mod nas;
+pub mod plate_images;
+pub mod pyset;
+pub mod pystr;
+pub mod api_more;

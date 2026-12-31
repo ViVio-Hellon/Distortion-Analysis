@@ -15,3 +15,12 @@ health
 画面 /pending
 画面 /checksheet
 画面 /viewer/embed
+ロット一覧
+ロット一覧(テスト材)
+ロット
+板
+写真の一覧
+写真
+写真(無いもの)
+JYOUBAN
+工程バー(前)

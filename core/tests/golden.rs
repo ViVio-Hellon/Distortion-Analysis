@@ -43,6 +43,7 @@ fn build_world() -> World {
     copy_dir(&g.join("world").join("nas"), &base.join("nas"));
     copy_dir(&g.join("world").join("kousei"), &base.join("kousei"));
     copy_dir(&g.join("world").join("shikake"), &base.join("shikake"));
+    set_mtimes(&base);
     std::fs::create_dir_all(base.join("out")).unwrap();
     std::fs::create_dir_all(base.join("data")).unwrap();
     let dirs = vec![
@@ -54,6 +55,19 @@ fn build_world() -> World {
         ("BASE".into(), base.to_string_lossy().to_string()),
     ];
     World { _tmp: tmp, dirs }
+}
+
+/// 更新時刻を決まった値に(見本と同じ。写真の一覧に入るため)
+fn set_mtimes(dir: &Path) {
+    let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1795392000);
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            set_mtimes(&p);
+        } else {
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+        }
+    }
 }
 
 fn fill(v: &Value, dirs: &[(String, String)]) -> Value {

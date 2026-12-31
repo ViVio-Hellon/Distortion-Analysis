@@ -28,6 +28,7 @@ GOLDEN = os.path.join(ROOT, "tests", "golden")
 OUT = os.path.join(GOLDEN, "python")
 FROZEN = "2026-11-23 10:00:00"
 TOKEN = "golden-token"
+FIXED_MTIME = 1795392000              # 2026-11-23 00:00 UTC
 
 
 def build_world(base: str) -> dict:
@@ -41,6 +42,9 @@ def build_world(base: str) -> dict:
     shutil.copytree(os.path.join(world, "kousei"), dirs["KOUSEI"])
     shutil.copytree(os.path.join(world, "shikake"), dirs["SHIKAKE"])
     dirs["BASE"] = base
+    for dirpath, _d, files in os.walk(base):                 # 更新時刻を決まった値に(写真の一覧に入るため)
+        for f in files:
+            os.utime(os.path.join(dirpath, f), (FIXED_MTIME, FIXED_MTIME))
     os.makedirs(dirs["OUT"])
     os.makedirs(dirs["DATA"])
     return dirs
