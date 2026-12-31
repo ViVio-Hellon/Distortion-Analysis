@@ -1,0 +1,126 @@
+# Rust 移行台帳(AIM検査データツール / app_id `nlm.aim-inspection`)
+
+Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 + `--browser` の Axum)。
+最終成果物に Python を残さない。判定・校正記録・印刷の紙面は変えない。
+
+- 始めた版: 1.5.7(既定ブランチの先頭を `before-rust` に保存。コミット 0b6d137)
+- 手本: all-lines-graph-analysis(コミット 66825d5。読むだけ)
+- 契約: 連携契約 v1(python-business-tools-launcher の docs/連携契約_v1.md、コミット 1937092。写しを docs/ に置く)
+- 進め方: この台帳で機能を区切り、小さいものから Rust に移して Python の見本と比べる。
+  Rust 版は全機能が見本と一致するまで配らない(現場は Python 版のまま)。同じデータの持ち主を2つにしないため。
+
+状態の書き方: `未` / `移行中` / `一致`(見本と比べて同じ) / `実機待ち`(実機でしか確かめられない)
+
+---
+
+## 1. 作りの対応
+
+| いま(Python) | Rust での置き場所 | 備考 |
+|---|---|---|
+| `start_app.py`(ブラウザ版の起動・多重起動・自動終了) | `src-tauri/src/main.rs` の `--browser` + `core/src/control.rs`・`instance.rs` | 固定ポート 8733 をやめ、127.0.0.1 のポート0 |
+| `bridge.py`(デスクトップ版の標準入出力の入口) | 不要(同じプロセスの中で `core::router::handle` を呼ぶ) | 手本と同じ |
+| `process_manager.py` / `stop.bat` | `<exe> --stop` / `--stop --force`、stop.bat は EXE の呼び出しだけ | 契約 §6 |
+| `inspection_tool/launch_guard.py`・`instance_lock.py`・`idle_exit.py` | `core/src/instance.rs`(名前付きの錠)・`control.rs`(状態・停止の頼み・画面の合図) | 契約 §5・§6・§10 |
+| `app/__init__.py`(守り・在席・操作ログ) | `core/src/router.rs` | Host/トークンの守り、`/api/` と `/report/` のトークン |
+| `app/routes/*.py`(56 経路) | `core/src/router.rs` + 機能ごとの `api_*.rs` | 経路・方式・応答の形を変えない |
+| Jinja のテンプレート(`app/templates`) | 同じファイルを EXE に埋め込み、minijinja で描く | HTML はそのまま |
+| `app/static`(JS・CSS・3D 表示) | 同じファイルを EXE に埋め込む | JS はそのまま |
+| `inspection_tool/*`(業務) | `core/src/*.rs`(同じ名前の単位) | 見本と比べて移す |
+
+## 2. 機能の一覧と移す順番(小さい順)
+
+| # | 機能(Python のファイル) | 行数 | 主な相手 | 状態 |
+|---|---|---|---|---|
+| 1 | VBA 互換の関数(`vba_compat`) | 361 | すべて | 未 |
+| 2 | 設定(`settings`)・置き場所(`config`)・DB(`db`) | 439 | すべて | 未 |
+| 3 | ログ・記録(`logging_utils`・`log_names`・`app/oplog`) | 593 | すべて | 未 |
+| 4 | 共有フォルダの見切り(`reach`) | 86 | NAS | 未 |
+| 5 | 検査データの読み込み(`nas_data`・`jyouban`) | 454 | NAS の CSV | 未 |
+| 6 | 歪・板厚の計算(`hizumi`・`itaatsu`) | 314 | JYOUBAN.csv・ITAATSU.csv | 未 |
+| 7 | ロット・板・写真・工程バー(`lot_service`・`plate_images`) | 403 | NAS | 未 |
+| 8 | 定盤ゼロ点(`zero_point`) | 102 | Hizumi の CSV | 未 |
+| 9 | GOT 補正値・変更履歴(`got_correction`) | 284 | DB | 未 |
+| 10 | 紙面の型(`sheet_model`) | 483 | 帳票・表題・校正 | 未 |
+| 11 | xlsx の読み書き(`xlsx_io`・`xlsx_sheet`) | 568 | 保存・取り込み | 未 |
+| 12 | 印刷ページ(`printing`・`sheet_view`・`report_view`・`hizumi_sheet`) | 849 | 紙面 | 未 |
+| 13 | 校正記録(`calibration`・`calib_service`) | 986 | DB・KOUSEI・保存先 | 未 |
+| 14 | 歪・板厚の画面の処理(`analysis_service`) | 153 | 6・7 | 未 |
+| 15 | 帳票 AIM実績(`report_ops`・`report_service`) | 1,289 | DB | 未 |
+| 16 | 仕掛データ(`shikake`・`shikake_service`) | 1,069 | テキスト・仕掛台帳 sqlite | 未 |
+| 17 | 表題・積合せ票(`hyoudai`・`hyoudai_service`) | 784 | 15・16 | 未 |
+| 18 | 起動・停止・状態(連携契約 v1) | 約1,300 | ランチャー | 未 |
+
+## 3. API(56 経路。経路・方式・応答の形を変えない)
+
+| 方式 | 経路 | 機能 |
+|---|---|---|
+| GET | `/`・`/<画面>`(lots analysis got calibration zeropoint settings report hiki pending checksheet) | 画面 |
+| GET | `/viewer/embed`・`/static/*`・`/diag` | 3D 表示・部品・診断 |
+| GET | `/api/health` | 契約 §4(`app_id`・`pid`・`ready`・`mode`・`version`) |
+| POST | `/api/alive`・`/api/shutdown` | 画面の合図・終了 |
+| GET | `/api/lots` `/api/lot` `/api/plate` `/api/plate/images` `/api/plate/image` `/api/progress` `/api/jyouban/raw` | ロット・板 |
+| POST | `/api/analysis/main` `auto` `hizumi` `itaatsu` | 歪・板厚 |
+| GET/POST | `/api/got` `/api/got/calc` `/api/got/apply` `/api/got/values` `/api/got/history` | GOT 補正値 |
+| GET/POST | `/api/calib` `load` `save` `judge` `clear` `edit` `blank` `settings` `baselines` | 校正記録 |
+| GET | `/api/zeropoint` | 定盤ゼロ点 |
+| GET/POST | `/api/report` `/api/report/build` `/api/report/op` | 帳票 |
+| GET/POST | `/api/shikake/status` `import` `lot` `list` `probe` | 仕掛データ |
+| GET/POST | `/api/hyoudai` `/api/hyoudai/op` | 表題・積合せ票 |
+| GET/POST | `/api/settings` `/api/import/workbook` `/api/fs/list` | 設定・旧ブック・フォルダ |
+| POST | `/api/excel/report` `hizumi` `calibration` | Excel 保存(決めた保存先へ直接書く) |
+| GET | `/report/aim` `hizumi` `calibration` `checksheet` `hyoudai` | 印刷ページ |
+
+## 4. データ(形を変えない。前の版のデータをそのまま読み書きする)
+
+置き場所: `%LOCALAPPDATA%\AIM検査データツール`(`INSPECTION_TOOL_DATA_DIR` で変更可)。
+
+| ファイル | 中身 | Rust での扱い |
+|---|---|---|
+| `inspection.db`(SQLite) | `app_meta` / `got_values` / `got_history` / `calib_month` / `lot_documents`(帳票・表題・引当一覧の JSON) | 同じ表・同じ JSON の形で読み書き |
+| `settings.json` | 設定 22 項目 | 同じ形 |
+| `logs\`・ログの出力パス `aimtool\` | 動作ログ・記録(jsonl) | 同じ名前の決まり |
+| `runtime\` | `app.lock`(Python 版のブラウザ版)・`instance.lock`/`instance.json`(同時起動)・`desktop_stop.request` | 契約の `state.json`・`stop_request.json` に替える。前の版の残りは読んで片付ける |
+| `cache\` | 仕掛台帳の写し | 同じ |
+| ツールのフォルダの `data\`(1.1.0 まで) | 前の版のデータ | 引き継ぎ(初回だけ写す)を残す |
+
+画面が localStorage に残している値(ブラウザ版はポートが毎回変わり消えるため、**サーバ側の設定へ移す**):
+`aim.ctx`(選んだロット・板)・`aim.reportOpts`(帳票の選択肢)・`aim.reportView`・`aim.anaTab`・`aim.hzSplit`・`aim.imgZoomPx`・`aim.imgSide`・`aim.hySheet`・表示の明暗・最後に開いた画面。
+
+## 5. 外とのつながり(試験で実データ・共有フォルダを書き換えない)
+
+| 相手 | 読む/書く | 備考 |
+|---|---|---|
+| NAS `\\NLM-LANDISK\disk1\Data`(DIRINFO2.csv・LOTINFO.csv・ITAINFO.csv・JYOUBAN*.csv・ITAATSU.csv・KENSA.csv・写真) | 読む | 届かなければ 3 秒で見切る |
+| KOUSEI フォルダ(当日の校正ファイル xlsx/csv) | 読む | 使用中なら断る |
+| Hizumi フォルダ(DebugHizumiHosei*.csv) | 読む | |
+| 仕掛台帳 `\\nlmsrvngy03\Read\【New】仕掛\台帳\*.sqlite3` | 読む(ローカルへ写してから) | |
+| 仕掛テキスト `sikahik{yyyymmdd}.txt`・`sikaodr…` | 読む | CP932・固定長・Ctrl+Z |
+| 校正履歴 `C:\校正履歴`・`\\NLM-LANDISK\disk1\PC3\校正履歴` | 書く(xlsx) | |
+| Excel 保存先 `C:\AIM出力\<種類>\` | 書く(xlsx) | 画面からのダウンロードは使わない |
+| 旧ブック(.xlsm)の取り込み | 読む | |
+| Access・Excel の自動操作 | 使っていない | |
+
+## 6. 見本(Python の答え)の固め方
+
+- `tests/golden/`(Python で作り、Rust の試験が読む)。手順は `scripts/make_golden.py`
+- 決めた手順(試験用のデータ `tests/fixtures/` だけを使う)を Python に流し、次を保存する:
+  API の応答の本文 / DB の中身(表ごとの JSON) / 書き出した xlsx の中の XML / 印刷ページの HTML
+- 時刻・トークン・一時フォルダの名前のように毎回変わるものは、比べる前に同じ印に置き換える(置き換える箇所はこの台帳に書く)
+
+## 7. 決めたこと(理由つき)
+
+| 日付 | 決めたこと | 理由 |
+|---|---|---|
+| 2026-12-31 | Rust 版は全機能が見本と一致するまで配らず、現場は Python 版のままにする | 同じデータ(DB・設定)の持ち主を2つにしないため |
+| 2026-12-31 | テンプレートは Jinja のまま minijinja で描く | HTML をそのまま使うため |
+| 2026-12-31 | ブラウザ版の localStorage の値はサーバ側(DB の app_meta)へ移す | ポート0で毎回消えるため(契約 §4) |
+
+## 8. Python の動きに合わせたうえで記録した点(誤りと思うもの)
+
+(見つけたら書く)
+
+## 9. 実機待ち
+
+- 印刷ダイアログから紙が出ること・WebView2 の窓・× の確認(デスクトップ版)
+- ランチャー(新・旧)からの起動・停止
+- 本物の NAS・仕掛台帳・KOUSEI での読み込み
