@@ -1,0 +1,264 @@
+[
+ {
+  "key": "nas_data_dir",
+  "default": "\\\\NLM-LANDISK\\disk1\\Data",
+  "group": "参照先",
+  "label": "検査データのフォルダ",
+  "help": "DIRINFO2.csv と 000〜199 のロットフォルダがある場所",
+  "kind": "dir"
+ },
+ {
+  "key": "kousei_dir",
+  "default": "\\\\NLM-LANDISK\\disk1\\Data\\KOUSEI",
+  "group": "参照先",
+  "label": "校正データのフォルダ(KOUSEI)",
+  "help": "操作盤が当日の校正結果を出すフォルダ",
+  "kind": "dir"
+ },
+ {
+  "key": "hizumi_hosei_dir",
+  "default": "\\\\NLM-LANDISK\\disk1\\Data\\Hizumi",
+  "group": "参照先",
+  "label": "定盤ゼロ点のフォルダ(Hizumi)",
+  "help": "DebugHizumiHosei*.csv がある場所",
+  "kind": "dir"
+ },
+ {
+  "key": "shikake_source",
+  "default": "auto",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "仕掛データの読み方",
+  "kind": "choice",
+  "choices": [
+   [
+    "auto",
+    "自動(オンライン時は仕掛台帳 sqlite、オフライン時はテキスト)"
+   ],
+   [
+    "online",
+    "いつもオンライン(仕掛台帳)"
+   ],
+   [
+    "offline",
+    "いつもオフライン(テキスト sikahik・sikaodr)"
+   ]
+  ],
+  "help": "引当表作成・オーダー更新で何を読むか。自動は仕掛台帳のフォルダに届けば仕掛台帳、届かなければその日のテキスト。読んだ一覧はこの PC に残ります"
+ },
+ {
+  "key": "shikake_db_dir",
+  "default": "\\\\nlmsrvngy03\\Read\\【New】仕掛\\台帳",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 仕掛台帳のフォルダ",
+  "help": "SIKAHIKI・SIKAODR・SIKALOT(.sqlite3)がある場所(python-web-tools と同じ既定値)",
+  "kind": "dir"
+ },
+ {
+  "key": "shikake_db_dir2",
+  "default": "",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 2つ目のフォルダ",
+  "help": "1つ目にファイルが無いときに探す場所(空なら使わない)",
+  "kind": "dir"
+ },
+ {
+  "key": "shikake_db_hiki",
+  "default": "SIKAHIKI.sqlite3",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 引当のファイル名",
+  "help": "",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_db_order",
+  "default": "SIKAODR.sqlite3",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 受注(オーダー)のファイル名",
+  "help": "",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_db_lot",
+  "default": "SIKALOT.sqlite3",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: ロットのファイル名",
+  "help": "製造寸法・用途を引当につなぐのに使う",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_db_table",
+  "default": "仕掛",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 表の名前",
+  "help": "3つのファイルとも同じ名前の表",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_text_dir",
+  "default": "C:\\Users\\NLM\\Desktop",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オフライン: テキストのフォルダ",
+  "help": "VBA の既定値。ホストの出力先(\\\\Nlmfanago02d\\仕掛ﾃﾞｰﾀ など)にもできます",
+  "kind": "dir"
+ },
+ {
+  "key": "shikake_text_hiki",
+  "default": "sikahik{yyyymmdd}.txt",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オフライン: 引当ファイル名",
+  "help": "{yyyymmdd} は今日の日付になります。当日分が無ければフォルダ内でいちばん新しい日付のファイルを読みます",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_text_order",
+  "default": "sikaodr{yyyymmdd}.txt",
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オフライン: オーダーファイル名",
+  "help": "{yyyymmdd} は今日の日付になります。当日分が無ければフォルダ内でいちばん新しい日付のファイルを読みます",
+  "kind": "text"
+ },
+ {
+  "key": "shikake_db_columns",
+  "default": {
+   "引当一覧": {
+    "引当NO": "引当.引当番号",
+    "ｵｰﾀﾞｰ番号": "引当.受注番号",
+    "LOT番号": "引当.ﾛｯﾄ番号",
+    "検査番号": "引当.検査番号",
+    "鋳造番号": "ロット.鋳造番号",
+    "用途コード": "受注.用途ｺｰﾄﾞ",
+    "用途名": "受注.用途名",
+    "ｵｰﾀﾞｰ材質": "受注.受注材質",
+    "ｵｰﾀﾞｰ調質": "受注.受注調質",
+    "ｵｰﾀﾞｰ板厚": "受注.受注板厚",
+    "ｵｰﾀﾞｰ板巾": "受注.受注板幅",
+    "ｵｰﾀﾞｰ板丈": "受注.受注板丈",
+    "営業納期": "受注.営業納期",
+    "引当量": "引当.引当数量|0",
+    "調整NO": "引当.引当調整NO|000",
+    "製品単重": "受注.製品単重",
+    "H引当ﾌｧｲﾙ登録日": "引当.引当ﾌｧｲﾙ登録年月日時分秒",
+    "製造材質": "ロット.製造材質",
+    "製造調質": "ロット.製造調質",
+    "製造板厚": "ロット.製造板厚",
+    "製造板幅": "ロット.製造板幅",
+    "製造板丈": "ロット.製造板丈",
+    "表面加工": "ロット.表面加工",
+    "得意先": "引当.受注_取引先名称",
+    "納入先": "引当.受注_納入先名称",
+    "送り先": "受注.送り先名称"
+   },
+   "オーダー一覧": {
+    "ｵｰﾀﾞｰ\r\n№": "受注.受注番号",
+    "用途\r\nコード": "受注.用途ｺｰﾄﾞ",
+    "用途名": "受注.用途名",
+    "ｵｰﾀﾞｰ\r\n材質": "受注.受注材質",
+    "ｵｰﾀﾞｰ\r\n調質": "受注.受注調質",
+    "ｵｰﾀﾞｰ\r\n板厚": "受注.受注板厚",
+    "ｵｰﾀﾞｰ\r\n板幅": "受注.受注板幅",
+    "ｵｰﾀﾞｰ\r\n板丈": "受注.受注板丈",
+    "VC\r\nA名称": "受注.VC_表",
+    "VC\r\nB名称": "受注.VC_裏",
+    "合紙": "受注.合紙",
+    "コメント": "受注.納送用ｺﾒﾝﾄ",
+    "梱包\r\n仕様書": "受注.包装仕様NO",
+    "取引先": "受注.取引先名称",
+    "納入先": "受注.納入先名称",
+    "送り先": "受注.送り先名称",
+    "梱包\r\n単位重量": "受注.梱包単位_重量",
+    "梱包\r\n単位枚数": "受注.梱包単位_枚数",
+    "制限総高さ": "受注.梱包単位_形態制限_総高さ",
+    "輸出国": "受注.梱包単位_梱包形状_輸出先国名"
+   }
+  },
+  "group": "仕掛データ(引当・オーダー)",
+  "label": "オンライン: 列の対応",
+  "kind": "json",
+  "help": "仕掛台帳の列 → 引当一覧・オーダー一覧の列。「表.列」で書きます(表は 引当/受注/ロット)。空にすると既定に戻ります"
+ },
+ {
+  "key": "calib_output_dirs",
+  "default": [
+   "C:\\校正履歴",
+   "\\\\NLM-LANDISK\\disk1\\PC3\\校正履歴"
+  ],
+  "group": "出力先",
+  "label": "校正記録の保存先",
+  "help": "月ごとに <フォルダ>\\yyyy.mm\\yyyymm校正記録.xlsx を保存(1行に1か所)",
+  "kind": "dirs"
+ },
+ {
+  "key": "excel_output_dir",
+  "default": "C:\\AIM出力",
+  "group": "出力先",
+  "label": "帳票・日報などのExcel保存先",
+  "help": "「Excelで保存」を押したときの保存先。<フォルダ>\\<種類>\\ に保存",
+  "kind": "dir"
+ },
+ {
+  "key": "log_output_dir",
+  "default": "",
+  "group": "ログ",
+  "label": "ログの出力パス",
+  "help": "ここで決めたフォルダの中に aimtool フォルダを作り、この端末のログ(aimtool_<PC>_<日付>.log・aimtool_記録_<PC>_<日付>.jsonl)を書きます(出力パスの直下には置きません)。空のとき・届かないときは、この端末の <データフォルダ>\\logs\\aimtool\\ に書きます",
+  "kind": "dir"
+ },
+ {
+  "key": "high_precision_codes",
+  "default": [
+   "H162",
+   "H191",
+   "H241",
+   "H242"
+  ],
+  "group": "判定・業務の決まり",
+  "label": "高精度とみなす用途コード",
+  "help": "帳票の判定語を 高精度/中精度/廃棄 にする用途コード",
+  "kind": "list"
+ },
+ {
+  "key": "anomaly_high",
+  "default": 100000,
+  "group": "判定・業務の決まり",
+  "label": "歪の異常値(以上)",
+  "help": "異常値除去で置き換える値の下限",
+  "kind": "number"
+ },
+ {
+  "key": "anomaly_low",
+  "default": 3500,
+  "group": "判定・業務の決まり",
+  "label": "歪の異常値(以下)",
+  "help": "異常値除去で置き換える値の上限",
+  "kind": "number"
+ },
+ {
+  "key": "hizumi_hosei_files",
+  "default": [
+   "DebugHizumiHosei1B.csv",
+   "DebugHizumiHosei1A.csv",
+   "DebugHizumiHosei1S.csv",
+   "DebugHizumiHosei2B1.csv",
+   "DebugHizumiHosei2A1.csv",
+   "DebugHizumiHosei2S1.csv",
+   "DebugHizumiHosei2B4.csv",
+   "DebugHizumiHosei2A4.csv",
+   "DebugHizumiHosei2S4.csv",
+   "DebugHizumiHosei2B5.csv",
+   "DebugHizumiHosei2A5.csv",
+   "DebugHizumiHosei2S5.csv"
+  ],
+  "group": "判定・業務の決まり",
+  "label": "定盤ゼロ点のファイル名",
+  "help": "定盤ゼロ点の画面で選べるファイル",
+  "kind": "list"
+ },
+ {
+  "key": "zero_point_threshold",
+  "default": 0,
+  "group": "判定・業務の決まり",
+  "label": "定盤ゼロ点の閾値(既定)",
+  "help": "この値以下のセルを抽出(画面で変更可)",
+  "kind": "number"
+ }
+]
