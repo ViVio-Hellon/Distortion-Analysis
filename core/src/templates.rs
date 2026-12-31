@@ -1,11 +1,11 @@
-//! 旧ブックから書き出した雛形(inspection_tool/templates/sheet_templates.json を exe に埋め込む)。
+//! 旧ブックから書き出した雛形(core/data/sheet_templates.json を exe に埋め込む)。
 
 use crate::sheet::Sheet;
 use crate::value::V;
 use once_cell::sync::Lazy;
 use serde_json::{json, Map, Value};
 
-static TEMPLATES: Lazy<Value> = Lazy::new(|| serde_json::from_str(include_str!("../../inspection_tool/templates/sheet_templates.json")).expect("雛形"));
+static TEMPLATES: Lazy<Value> = Lazy::new(|| serde_json::from_str(include_str!("../data/sheet_templates.json")).expect("雛形"));
 
 pub fn all() -> &'static Value {
     &TEMPLATES
