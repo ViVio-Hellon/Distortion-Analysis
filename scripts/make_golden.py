@@ -40,6 +40,7 @@ def build_world(base: str) -> dict:
     shutil.copytree(os.path.join(world, "nas"), dirs["NAS"], dirs_exist_ok=True)      # 写真など
     shutil.copytree(os.path.join(world, "kousei"), dirs["KOUSEI"])
     shutil.copytree(os.path.join(world, "shikake"), dirs["SHIKAKE"])
+    dirs["BASE"] = base
     os.makedirs(dirs["OUT"])
     os.makedirs(dirs["DATA"])
     return dirs
@@ -137,7 +138,11 @@ def main() -> int:
                    "token": step.get("token", True), "status": r.status_code, "content_type": ctype.split(";")[0]}
             data = r.get_data()
             if "json" in ctype:
-                rec["json"] = normalize(json.loads(data.decode("utf-8")), dirs)
+                body = json.loads(data.decode("utf-8"))
+                if path == "/api/health":
+                    body["pid"] = "{PID}"                  # プロセス番号(毎回変わる)
+                    body.pop("uptime_sec", None)
+                rec["json"] = normalize(body, dirs)
             elif "text/html" in ctype:
                 page = f"{i:03d}.html"
                 with open(os.path.join(OUT, "pages", page), "w", encoding="utf-8", newline="") as f:

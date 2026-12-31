@@ -845,9 +845,8 @@
   "content_type": "application/json",
   "json": {
    "app_id": "nlm.aim-inspection",
-   "pid": 30060,
+   "pid": "{PID}",
    "ready": true,
-   "uptime_sec": 0,
    "version": "1.5.7"
   }
  },
@@ -247873,7 +247872,7 @@
     "Hizumi"
    ],
    "files": [],
-   "parent": "/tmp/aim_golden_ukaze7kz",
+   "parent": "{BASE}",
    "path": "{NAS}"
   }
  },
@@ -247901,7 +247900,7 @@
     "DIRINFO2.csv",
     "NUMBER.csv"
    ],
-   "parent": "/tmp/aim_golden_ukaze7kz",
+   "parent": "{BASE}",
    "path": "{NAS}"
   }
  },
