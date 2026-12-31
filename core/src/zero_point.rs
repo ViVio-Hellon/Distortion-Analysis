@@ -66,7 +66,7 @@ pub fn analyze(path: &str, file_name: &str, threshold: &V) -> Result<Value, ApiE
             }
         }
     }
-    let avg = area.iter().sum::<f64>() / area.len() as f64;
+    let avg = crate::pystr::py_sum(area.iter().cloned()) / area.len() as f64;
     let mx = area.iter().cloned().fold(f64::MIN, f64::max);
     let mn = area.iter().cloned().fold(f64::MAX, f64::min);
     let f0 = |x: f64| vba::format_fixed_f(x, 0);

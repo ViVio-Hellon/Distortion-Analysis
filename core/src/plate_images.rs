@@ -182,7 +182,7 @@ fn rects(side: &str, size: (i64, i64), res: Option<(f64, f64)>, pos: &BTreeMap<S
         }
         let ys: Vec<(&str, Vec<f64>)> = rows.iter().map(|r| (*r, (1..=10).filter_map(|c| pos.get(&stem(r, c)).map(|p| p.1)).collect())).collect();
         if ys.iter().all(|(_, v)| !v.is_empty()) {
-            let row_y: Vec<(&str, f64)> = ys.iter().map(|(r, v)| (*r, v.iter().sum::<f64>() / v.len() as f64)).collect();
+            let row_y: Vec<(&str, f64)> = ys.iter().map(|(r, v)| (*r, crate::pystr::py_sum(v.iter().cloned()) / v.len() as f64)).collect();
             let y0 = row_y.iter().map(|x| x.1).fold(f64::MIN, f64::max);
             tops = row_y.iter().map(|(r, y)| (*r, y0 - y)).collect();
         }
@@ -212,8 +212,8 @@ pub fn layout(plate_dir: &str) -> Value {
         let width = rc.values().map(|r| r[0] + r[2]).fold(f64::MIN, f64::max);
         let height = rc.values().map(|r| r[1] + r[3]).fold(f64::MIN, f64::max);
         let rows = rows_of(side);
-        let row_centers: Vec<f64> = rows.iter().map(|r| r2((1..=10).map(|c| rc[&(r.to_string(), c)][1] + rc[&(r.to_string(), c)][3] / 2.0).sum::<f64>() / 10.0)).collect();
-        let col_centers: Vec<f64> = (1..=10).map(|c| r2(rows.iter().map(|r| rc[&(r.to_string(), c)][0] + rc[&(r.to_string(), c)][2] / 2.0).sum::<f64>() / 3.0)).collect();
+        let row_centers: Vec<f64> = rows.iter().map(|r| r2(crate::pystr::py_sum((1..=10).map(|c| rc[&(r.to_string(), c)][1] + rc[&(r.to_string(), c)][3] / 2.0)) / 10.0)).collect();
+        let col_centers: Vec<f64> = (1..=10).map(|c| r2(crate::pystr::py_sum(rows.iter().map(|r| rc[&(r.to_string(), c)][0] + rc[&(r.to_string(), c)][2] / 2.0)) / 3.0)).collect();
         let cell_list: Vec<Value> = cells
             .iter()
             .map(|((r, c), f)| json!({"row": r, "col": c, "name": f.name, "size": f.size.map(|s| json!([s.0, s.1])).unwrap_or(Value::Null),

@@ -126,7 +126,7 @@ pub fn analyze(j: &Jyouban, remove_anomaly: bool) -> Result<HizumiResult, JErr> 
         }
     }
     let flat: Vec<f64> = grid.iter().flatten().cloned().collect();
-    let avg = flat.iter().sum::<f64>() / flat.len() as f64;
+    let avg = crate::pystr::py_sum(flat.iter().cloned()) / flat.len() as f64;
     let mx = flat.iter().cloned().fold(f64::MIN, f64::max);
     let mn = flat.iter().cloned().fold(f64::MAX, f64::min);
     let maxv = |xs: &[f64]| xs.iter().cloned().fold(f64::MIN, f64::max);
