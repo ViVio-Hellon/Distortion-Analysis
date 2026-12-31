@@ -2,7 +2,7 @@
 
 use crate::router::ApiError;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// (doc, version)。無ければ (None, 0)
 pub fn load(conn: &Connection, kind: &str, key: &str) -> rusqlite::Result<(Option<Value>, i64)> {
@@ -55,4 +55,41 @@ impl From<rusqlite::Error> for ApiError {
     fn from(e: rusqlite::Error) -> ApiError {
         ApiError::new(e.to_string(), 500, "unexpected")
     }
+}
+
+/// Python の sqlite3 が値を入れるときと同じ形に(datetime は "YYYY-MM-DD HH:MM:SS")
+pub fn v_sql(v: &crate::value::V) -> rusqlite::types::Value {
+    use crate::value::V;
+    use rusqlite::types::Value as S;
+    match v {
+        V::Empty => S::Null,
+        V::Bool(b) => S::Integer(*b as i64),
+        V::Int(i) => S::Integer(*i),
+        V::Num(f) => S::Real(*f),
+        V::Str(s) => S::Text(s.clone()),
+        V::Dt(d) => S::Text(crate::value::iso_datetime(d).replacen('T', " ", 1)),
+        V::Time(t) => S::Text(crate::value::iso_time(t)),
+    }
+}
+
+pub fn opt_f(v: Option<f64>) -> rusqlite::types::Value {
+    v.map(rusqlite::types::Value::Real).unwrap_or(rusqlite::types::Value::Null)
+}
+
+/// 1行を dict(row) と同じ JSON に
+pub fn row_json(r: &rusqlite::Row) -> rusqlite::Result<Map<String, Value>> {
+    use rusqlite::types::ValueRef;
+    let mut m = Map::new();
+    let names: Vec<String> = r.as_ref().column_names().iter().map(|s| s.to_string()).collect();
+    for (i, n) in names.iter().enumerate() {
+        let v = match r.get_ref(i)? {
+            ValueRef::Null => Value::Null,
+            ValueRef::Integer(x) => Value::from(x),
+            ValueRef::Real(x) => crate::value::num_json(x),
+            ValueRef::Text(t) => Value::String(String::from_utf8_lossy(t).to_string()),
+            ValueRef::Blob(b) => Value::String(String::from_utf8_lossy(b).to_string()),
+        };
+        m.insert(n.clone(), v);
+    }
+    Ok(m)
 }

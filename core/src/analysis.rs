@@ -97,3 +97,40 @@ pub fn itaatsu_only(folder: &str, lot_: &str, plate: &str, test: bool) -> Result
     lot::store_data_sheet(json!({}), "板厚データ強制読込", &format!("{} {plate}", e.label))?;
     Ok(json!({"kind": "itaatsu", "label": format!("LOT情報 {} {plate}", e.label), "hizumi": null, "itaatsu": it.to_dict()}))
 }
+
+// ---------------------------------------------------------------------------
+// GOT
+// ---------------------------------------------------------------------------
+
+pub struct GotContext {
+    pub entry: nas::LotEntry,
+    pub plate: String,
+    pub info: Value,
+    pub laser: Value,
+}
+
+pub fn got_context(folder: &str, lot_: &str, plate: &str, test: bool) -> Result<GotContext, ApiError> {
+    let e = resolve(folder, lot_, test)?;
+    let path = plate_path(&e, plate, "ITAATSU.csv")?;
+    if !std::path::Path::new(&path).is_file() {
+        return Err(ApiError::refused("板厚のデータがありません"));
+    }
+    let it = ita(&e, plate)?;
+    let detail = lot::lot_detail(folder, lot_, test)?;
+    if !crate::pyval::truthy(&detail["info"]) {
+        return Err(ApiError::refused("LOTINFO.csv がありません(板幅が分からないためGOT区分を決められません)"));
+    }
+    Ok(GotContext { entry: e, plate: plate.to_string(), info: detail["info"].clone(), laser: itaatsu::laser_edges(&it) })
+}
+
+pub fn got_panel(ctx: &GotContext, cls: Option<&str>) -> Result<Value, ApiError> {
+    let vals = crate::db::reading(|c| crate::got::current_values(c))?;
+    let width = ctx.info["width"].as_str().unwrap_or("").to_string();
+    let auto = crate::got::size_class(&width)?;
+    let use_ = match cls {
+        Some(c) if crate::got::class_keys(c).is_some() => c.to_string(),
+        _ => auto.clone(),
+    };
+    let p = crate::got::build_panel(&vals, &use_, &width, &ctx.laser);
+    Ok(json!({"panel": p, "auto_class": auto, "values": crate::got::vals_json(&vals), "signature": crate::got::values_signature(&vals)}))
+}

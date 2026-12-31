@@ -35,3 +35,5 @@ pub mod api_more;
 pub mod analysis;
 pub mod hizumi;
 pub mod itaatsu;
+pub mod api_got;
+pub mod got;
