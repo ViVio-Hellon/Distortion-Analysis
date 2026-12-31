@@ -36,11 +36,14 @@ def build_world(base: str) -> dict:
     world = os.path.join(GOLDEN, "world")
     dirs = {"NAS": os.path.join(base, "nas"), "KOUSEI": os.path.join(base, "kousei"),
             "SHIKAKE": os.path.join(base, "shikake"), "OUT": os.path.join(base, "out"),
-            "DATA": os.path.join(base, "data")}
+            "DATA": os.path.join(base, "data"), "SHIKAKE_DB": os.path.join(base, "shikake_db"),
+            "OLD": os.path.join(base, "old")}
     shutil.copytree(os.path.join(ROOT, "tests", "fixtures", "nas"), dirs["NAS"])
     shutil.copytree(os.path.join(world, "nas"), dirs["NAS"], dirs_exist_ok=True)      # 写真など
     shutil.copytree(os.path.join(world, "kousei"), dirs["KOUSEI"])
     shutil.copytree(os.path.join(world, "shikake"), dirs["SHIKAKE"])
+    shutil.copytree(os.path.join(world, "shikake_db"), dirs["SHIKAKE_DB"])
+    shutil.copytree(os.path.join(world, "old"), dirs["OLD"])
     dirs["BASE"] = base
     for dirpath, _d, files in os.walk(base):                 # 更新時刻を決まった値に(写真の一覧に入るため)
         for f in files:

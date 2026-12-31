@@ -31,23 +31,23 @@ Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 
 
 | # | 機能(Python のファイル) | 行数 | 主な相手 | 状態 |
 |---|---|---|---|---|
-| 1 | VBA 互換の関数(`vba_compat`) | 361 | すべて | 未 |
-| 2 | 設定(`settings`)・置き場所(`config`)・DB(`db`) | 439 | すべて | 未 |
-| 3 | ログ・記録(`logging_utils`・`log_names`・`app/oplog`) | 593 | すべて | 未 |
-| 4 | 共有フォルダの見切り(`reach`) | 86 | NAS | 未 |
-| 5 | 検査データの読み込み(`nas_data`・`jyouban`) | 454 | NAS の CSV | 未 |
-| 6 | 歪・板厚の計算(`hizumi`・`itaatsu`) | 314 | JYOUBAN.csv・ITAATSU.csv | 未 |
-| 7 | ロット・板・写真・工程バー(`lot_service`・`plate_images`) | 403 | NAS | 未 |
-| 8 | 定盤ゼロ点(`zero_point`) | 102 | Hizumi の CSV | 未 |
-| 9 | GOT 補正値・変更履歴(`got_correction`) | 284 | DB | 未 |
-| 10 | 紙面の型(`sheet_model`) | 483 | 帳票・表題・校正 | 未 |
-| 11 | xlsx の読み書き(`xlsx_io`・`xlsx_sheet`) | 568 | 保存・取り込み | 未 |
-| 12 | 印刷ページ(`printing`・`sheet_view`・`report_view`・`hizumi_sheet`) | 849 | 紙面 | 未 |
-| 13 | 校正記録(`calibration`・`calib_service`) | 986 | DB・KOUSEI・保存先 | 未 |
-| 14 | 歪・板厚の画面の処理(`analysis_service`) | 153 | 6・7 | 未 |
-| 15 | 帳票 AIM実績(`report_ops`・`report_service`) | 1,289 | DB | 未 |
-| 16 | 仕掛データ(`shikake`・`shikake_service`) | 1,069 | テキスト・仕掛台帳 sqlite | 未 |
-| 17 | 表題・積合せ票(`hyoudai`・`hyoudai_service`) | 784 | 15・16 | 未 |
+| 1 | VBA 互換の関数(`vba_compat`) | 361 | すべて | 済(見本と同じ) |
+| 2 | 設定(`settings`)・置き場所(`config`)・DB(`db`) | 439 | すべて | 済(見本と同じ) |
+| 3 | ログ・記録(`logging_utils`・`log_names`・`app/oplog`) | 593 | すべて | 済(見本と同じ) |
+| 4 | 共有フォルダの見切り(`reach`) | 86 | NAS | 済(見本と同じ) |
+| 5 | 検査データの読み込み(`nas_data`・`jyouban`) | 454 | NAS の CSV | 済(見本と同じ) |
+| 6 | 歪・板厚の計算(`hizumi`・`itaatsu`) | 314 | JYOUBAN.csv・ITAATSU.csv | 済(見本と同じ) |
+| 7 | ロット・板・写真・工程バー(`lot_service`・`plate_images`) | 403 | NAS | 済(見本と同じ) |
+| 8 | 定盤ゼロ点(`zero_point`) | 102 | Hizumi の CSV | 済(見本と同じ) |
+| 9 | GOT 補正値・変更履歴(`got_correction`) | 284 | DB | 済(見本と同じ) |
+| 10 | 紙面の型(`sheet_model`) | 483 | 帳票・表題・校正 | 済(見本と同じ) |
+| 11 | xlsx の読み書き(`xlsx_io`・`xlsx_sheet`) | 568 | 保存・取り込み | 済(見本と同じ) |
+| 12 | 印刷ページ(`printing`・`sheet_view`・`report_view`・`hizumi_sheet`) | 849 | 紙面 | 済(見本と同じ) |
+| 13 | 校正記録(`calibration`・`calib_service`) | 986 | DB・KOUSEI・保存先 | 済(見本と同じ) |
+| 14 | 歪・板厚の画面の処理(`analysis_service`) | 153 | 6・7 | 済(見本と同じ) |
+| 15 | 帳票 AIM実績(`report_ops`・`report_service`) | 1,289 | DB | 済(見本と同じ) |
+| 16 | 仕掛データ(`shikake`・`shikake_service`) | 1,069 | テキスト・仕掛台帳 sqlite | 済(見本と同じ) |
+| 17 | 表題・積合せ票(`hyoudai`・`hyoudai_service`) | 784 | 15・16 | 済(見本と同じ) |
 | 18 | 起動・停止・状態(連携契約 v1) | 約1,300 | ランチャー | 未 |
 
 ## 3. API(56 経路。経路・方式・応答の形を変えない)
@@ -114,6 +114,12 @@ Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 
 | 2026-12-31 | Rust 版は全機能が見本と一致するまで配らず、現場は Python 版のままにする | 同じデータ(DB・設定)の持ち主を2つにしないため |
 | 2026-12-31 | テンプレートは Jinja のまま minijinja で描く | HTML をそのまま使うため |
 | 2026-12-31 | ブラウザ版の localStorage の値はサーバ側(DB の app_meta)へ移す | ポート0で毎回消えるため(契約 §4) |
+
+- 見本と比べる手順は 136(要求)+ DB 5 表 + 書き出したファイル 3 個 = 144 件。すべて同じになることを `core/tests/golden.rs` で確かめる(`golden_must_pass.txt` は `*`)。
+- 決めて違うものは `core/tests/golden_allowed_diff.txt` に書く。いまは「画面 /diag」だけ: 動いている環境(Python の版・PC 名・Python の場所)を出す診断の画面なので、Rust 版は exe の版と場所を出す。
+- 見本には、仕掛台帳(sqlite3)からの取り込み・自動(台帳なし→テキスト)・旧ブック(実物の 厚板校正・データ.xlsm)の取り込みも入れた(テキストだけでは通らない道を確かめるため)。
+- 浮動小数の足し算は Python 3.12 以降の `sum()`(補正つき)と同じものを使う(`py_sum`)。合計が最後の桁で違うと印刷の寸法がずれるため。
+- 仕掛データの「備考1」(a / b × 100)は VBA の x87 拡張精度(仮数 64 ビット)を整数で正確に丸めて再現した(Python 版と 3000 件で同じ)。
 
 ## 8. Python の動きに合わせたうえで記録した点(誤りと思うもの)
 

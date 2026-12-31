@@ -29,6 +29,7 @@ pub fn dispatch(ctx: &Ctx) -> Option<ApiResult> {
         ("POST", "/api/calib/edit") => edit(ctx),
         ("GET", "/report/calibration") => report(),
         ("POST", "/api/excel/calibration") => excel(),
+        ("POST", "/api/import/workbook") => import_route(ctx),
         _ => return None,
     };
     Some(r)
@@ -370,4 +371,49 @@ fn excel() -> ApiResult {
     let (s, _) = crate::db::reading(cal::load_sheet)?;
     let files = cal::save_files(&s, &crate::settings::get_list("calib_output_dirs"), crate::clock::today());
     Ok(Resp::json(200, &json!({"files": files})))
+}
+
+/// 旧ブック(.xlsm/.xlsx)から GOT設定値・変更履歴・校正記録を取り込む
+pub fn import_workbook(path: &str) -> Result<Value, ApiError> {
+    if !Path::new(path).is_file() {
+        return Err(ApiError::refused(format!("ファイルが見つかりません: {path}")));
+    }
+    let bad = |e: String| ApiError::new(format!("処理中にエラーが起きました。{e}"), 500, "unexpected");
+    let names = crate::xlsx_read::sheet_names(path).map_err(bad)?;
+    let rd = |n: &str| -> Result<Option<std::collections::BTreeMap<(i64, i64), V>>, ApiError> {
+        if names.iter().any(|x| x == n) {
+            Ok(Some(crate::xlsx_read::read_sheet(path, n).map_err(bad)?))
+        } else {
+            Ok(None)
+        }
+    };
+    let got_vals = rd("板厚補正値")?.unwrap_or_default();
+    let hist = rd("変更履歴")?.unwrap_or_default();
+    let calib = rd("校正記録")?;
+    write(|conn| {
+        let mut out = Map::new();
+        if !got_vals.is_empty() || !hist.is_empty() {
+            for (k, v) in crate::got::import_from_workbook(conn, &got_vals, &hist)?.as_object().unwrap() {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(c) = &calib {
+            let s = cal::import_sheet(c);
+            let (_s, cur) = cal::load_sheet(conn)?;
+            cal::store_sheet(conn, &s, cur)?;
+            out.insert("calibration".into(), json!(true));
+        }
+        Ok(Value::Object(out))
+    })
+}
+
+pub fn import_route(ctx: &Ctx) -> ApiResult {
+    let p = ctx.body_get("path");
+    let p = if crate::pyval::truthy(&p) { crate::pyval::py_str(&p).trim().to_string() } else { String::new() };
+    if p.is_empty() {
+        return Err(ApiError::new("取り込むブックのパスを入力してください", 400, "bad_value"));
+    }
+    let mut out = import_workbook(&p)?;
+    out["message"] = json!("取り込みました");
+    Ok(Resp::json(200, &out))
 }

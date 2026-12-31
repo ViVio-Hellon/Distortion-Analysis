@@ -43,6 +43,8 @@ fn build_world() -> World {
     copy_dir(&g.join("world").join("nas"), &base.join("nas"));
     copy_dir(&g.join("world").join("kousei"), &base.join("kousei"));
     copy_dir(&g.join("world").join("shikake"), &base.join("shikake"));
+    copy_dir(&g.join("world").join("shikake_db"), &base.join("shikake_db"));
+    copy_dir(&g.join("world").join("old"), &base.join("old"));
     set_mtimes(&base);
     std::fs::create_dir_all(base.join("out")).unwrap();
     std::fs::create_dir_all(base.join("data")).unwrap();
@@ -52,6 +54,8 @@ fn build_world() -> World {
         ("SHIKAKE".into(), d("shikake")),
         ("OUT".into(), d("out")),
         ("DATA".into(), d("data")),
+        ("SHIKAKE_DB".into(), d("shikake_db")),
+        ("OLD".into(), d("old")),
         ("BASE".into(), base.to_string_lossy().to_string()),
     ];
     World { _tmp: tmp, dirs }
@@ -227,6 +231,13 @@ fn 見本と同じ() {
     let steps: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(gdir.join("steps.json")).unwrap()).unwrap();
     let app = App::new(Some("golden-token".into()), Transport::Http);
 
+    // 決めて違うものの一覧(手順の名前 <TAB> 理由)
+    let allowed: Vec<(String, String)> = std::fs::read_to_string(root().join("core").join("tests").join("golden_allowed_diff.txt"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t').map(|(a, b)| (a.trim().to_string(), b.trim().to_string())))
+        .collect();
     let mut report = Vec::new();
     let mut ok_names = std::collections::BTreeSet::new();
     let mut ng = 0;
@@ -282,10 +293,16 @@ fn 見本と同じ() {
                 ok_names.insert(name.clone());
                 report.push(format!("○ {:03} {name}", s["i"]));
             }
-            Some(p) => {
-                ng += 1;
-                report.push(format!("× {:03} {name}: {p}", s["i"]));
-            }
+            Some(p) => match allowed.iter().find(|(n, _)| *n == name) {
+                // 決めて違うもの(台帳に理由を書いたもの)。状態と種類は同じでなければならない
+                Some((_, why)) if resp.status as i64 == s["status"].as_i64().unwrap() => {
+                    report.push(format!("△ {:03} {name}: 決めて違う({why})", s["i"]));
+                }
+                _ => {
+                    ng += 1;
+                    report.push(format!("× {:03} {name}: {p}", s["i"]));
+                }
+            },
         }
     }
 

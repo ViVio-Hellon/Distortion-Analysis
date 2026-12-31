@@ -29,6 +29,7 @@ axum = { version = "0.7", default-features = false, features = ["http1", "tokio"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync", "time"] }
 webbrowser = "1"
 unicode-normalization = "0.1"
+quick-xml = "0.36"
 
 [dev-dependencies]
 tempfile = "3"

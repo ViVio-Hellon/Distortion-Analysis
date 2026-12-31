@@ -246,3 +246,68 @@ pub fn history(conn: &Connection, dedupe: bool) -> rusqlite::Result<Vec<Value>> 
     }
     Ok(order.iter().map(|k| latest.iter().find(|x| &x.0 == k).map(|x| with_no(x.1, x.2.clone())).unwrap()).collect())
 }
+
+/// 旧ブックの板厚補正値シート(C3:C9)と変更履歴シート(4行目〜、B:P)を取り込む
+pub fn import_from_workbook(conn: &Connection, sheet_values: &std::collections::BTreeMap<(i64, i64), V>, hist: &std::collections::BTreeMap<(i64, i64), V>) -> rusqlite::Result<Value> {
+    let now = crate::db::now_text();
+    for (i, k) in KEYS.iter().enumerate() {
+        let v = sheet_values.get(&(3 + i as i64, 3));
+        let num = match v {
+            Some(V::Num(f)) => Some(*f),
+            Some(V::Int(n)) => Some(*n as f64),
+            Some(V::Bool(b)) => Some(*b as i64 as f64),
+            _ => None,
+        };
+        if let Some(f) = num {
+            conn.execute("UPDATE got_values SET value=?, updated_at=?, updated_by=? WHERE key=?", params![f, now, "取り込み(旧ブック)", k])?;
+        }
+    }
+    conn.execute("DELETE FROM got_history WHERE source='import'", [])?;
+    let last = hist.keys().filter(|k| k.1 == 15).map(|k| k.0).max().unwrap_or(3);
+    let mut count = 0;
+    let s_ = |v: Option<&V>| match v {
+        None | Some(V::Empty) => String::new(),
+        Some(x) => vba::general_text(x),
+    };
+    let n_ = |v: Option<&V>| -> rusqlite::types::Value {
+        match v {
+            Some(V::Num(f)) => rusqlite::types::Value::Real(*f),
+            Some(V::Int(n)) => rusqlite::types::Value::Real(*n as f64),
+            Some(V::Bool(b)) => rusqlite::types::Value::Real(*b as i64 as f64),
+            _ => rusqlite::types::Value::Null,
+        }
+    };
+    for r in 4..=last {
+        let g = |c: i64| hist.get(&(r, c));
+        if g(15).map(|v| v.is_blank()).unwrap_or(true) && g(2).map(|v| v.is_blank()).unwrap_or(true) {
+            continue;
+        }
+        let date: rusqlite::types::Value = match g(2) {
+            Some(V::Dt(d)) => d.date().format("%Y-%m-%d").to_string().into(),
+            Some(v) if crate::sheet::cstr(v).is_empty() || !v.truthy() => rusqlite::types::Value::Null,
+            Some(V::Time(t)) => t.format("%H:%M:%S").to_string().into(),
+            Some(v) => vba::py_str(v).into(),
+            None => rusqlite::types::Value::Null,
+        };
+        let mut p: Vec<rusqlite::types::Value> = vec![date];
+        for c in 3..10 {
+            p.push(n_(g(c)));
+        }
+        p.push(s_(g(10)).into());
+        p.push(s_(g(11)).into());
+        p.push(n_(g(12)));
+        p.push(n_(g(13)));
+        p.push(n_(g(14)));
+        p.push(s_(g(15)).into());
+        p.push(s_(g(16)).into());
+        p.push("import".to_string().into());
+        p.push(now.clone().into());
+        p.push(crate::db::pc_name().into());
+        conn.execute(
+            "INSERT INTO got_history(date, n5x10, n4x8, n1x2, center, s1x2, s4x8, s5x10, material, temper, thickness, width, length, lot_text, plate, source, created_at, pc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            rusqlite::params_from_iter(p),
+        )?;
+        count += 1;
+    }
+    Ok(json!({"history": count}))
+}

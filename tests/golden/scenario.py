@@ -162,6 +162,23 @@ def steps(d: dict):
     yield P("旧ブック(無い)", "/api/import/workbook", {"path": d["NAS"] + "/無い.xlsm"})
     yield G("フォルダを見る", "/api/fs/list", {"path": nas})
     yield G("フォルダを見る(csv)", "/api/fs/list", {"path": nas, "ext": ".csv"})
+    # ---- 仕掛台帳(sqlite3) ----
+    yield P("設定: 仕掛台帳", "/api/settings", {"values": {"shikake_db_dir": d["SHIKAKE_DB"], "shikake_source": "online"}})
+    yield G("仕掛台帳 参照先", "/api/shikake/probe")
+    yield P("仕掛台帳 取り込み", "/api/shikake/import", {"kind": "both"})
+    yield G("仕掛台帳 状態", "/api/shikake/status")
+    yield G("仕掛台帳 ロット", "/api/shikake/lot", {"lots": "H573N51,H573N52,X999A11"})
+    yield G("仕掛台帳 一覧 引当", "/api/shikake/list", {"kind": "hiki", "q": ""})
+    yield G("仕掛台帳 一覧 オーダー", "/api/shikake/list", {"kind": "order", "q": ""})
+    yield P("設定: 自動(台帳なし→テキスト)", "/api/settings", {"values": {"shikake_db_dir": d["SHIKAKE"] + "/なし", "shikake_source": "auto"}})
+    yield P("仕掛 取り込み(自動)", "/api/shikake/import", {"kind": "hiki"})
+    yield G("仕掛 状態(自動)", "/api/shikake/status")
+    # ---- 旧ブックの取り込み ----
+    yield P("旧ブック 取り込み", "/api/import/workbook", {"path": d["OLD"] + "/厚板校正・データ.xlsm"})
+    yield G("GOT 値(取り込み後)", "/api/got/values")
+    yield G("変更履歴(取り込み後・全部)", "/api/got/history", {"all": "1"})
+    yield G("校正記録(取り込み後)", "/api/calib")
+    yield G("校正記録 印刷(取り込み後)", "/report/calibration", {"t": "golden-token"}, token=False)
     yield G("工程バー(最後)", "/api/progress", LOT)
     yield P("終了", "/api/shutdown", {})
 
