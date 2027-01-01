@@ -1,5 +1,5 @@
 // GOT 補正値(VBA UserForm2)
-import { api, ask, busy, ctxParams, el, getCtx, refreshSteps, toast, toastError } from "../app.js";
+import { api, ask, busy, ctxParams, el, getCtx, refreshSteps, setUnsaved, toast, toastError } from "../app.js";
 
 const ctx = getCtx();
 let state = null;            // /api/got の結果
@@ -33,6 +33,7 @@ async function applyMode(mode, value = "") {
         new_north: p.new_north, new_center: p.new_center, new_south: p.new_south }),
     });
     toast("反映しました(変更履歴に追加)", "ok");
+    setUnsaved("ﾏｲｸﾛﾒｰﾀ", false);
     render(); loadValues(); loadHistory(); refreshSteps(ctx);
   } catch (e) { if (e.code !== "cancelled") toastError(e); }
 }
@@ -50,7 +51,7 @@ function render() {
     el("span", { class: "muted small" }, `板幅 ${p.width_text}`));
   const inp = (i) => {
     const x = el("input", { type: "text", class: "num", value: micro[i], inputmode: "decimal" });
-    x.addEventListener("input", () => { micro[i] = x.value; });
+    x.addEventListener("input", () => { micro[i] = x.value; setUnsaved("ﾏｲｸﾛﾒｰﾀ", micro.some((m) => m.trim() !== "" && Number(m) !== 0)); });
     return x;
   };
   const red = (on) => (on ? "red" : "");
@@ -67,9 +68,11 @@ function render() {
     el("button", { type: "button", class: "btn warn", onclick: () => applyMode("calc"), disabled: !p.new_center }, "反映"));
   const indiv = (mode, label) => {
     const x = el("input", { type: "text", class: "num", inputmode: "decimal" });
+    x.addEventListener("input", () => setUnsaved(`個別補正 ${mode}`, x.value.trim() !== ""));
     return el("label", { class: "field" }, label, el("div", { class: "row" }, x,
       el("button", { type: "button", class: "btn", onclick: () => applyMode(mode, x.value) }, "反映")));
   };
+  ["north", "center", "south"].forEach((m) => setUnsaved(`個別補正 ${m}`, false));   // 欄は描き直すと空になる
   box.replaceChildren(
     el("h2", {}, `GOT 補正値  ${ctx.label || ""} ${ctx.plate || ""}`),
     radios, t, btns,

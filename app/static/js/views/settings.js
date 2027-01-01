@@ -1,5 +1,5 @@
 // 設定(参照先・仕掛データ・出力先・判定の決まり)
-import { api, busy, el, toast, toastError } from "../app.js";
+import { api, busy, el, setUnsaved, toast, toastError } from "../app.js";
 
 let fields = [];
 let logState = null;
@@ -24,6 +24,7 @@ function inputFor(f) {
 }
 
 function render() {
+  setUnsaved("設定", false);
   const groups = {};
   fields.forEach((f) => { (groups[f.group] ||= []).push(f); });
   document.getElementById("groups").replaceChildren(...Object.entries(groups).map(([g, list]) =>
@@ -104,10 +105,11 @@ async function browse(target, kind) {
       document.getElementById("browseList").replaceChildren(...items);
     } catch (e) { toastError(e); if (path) show(""); }
   }
-  dlg.onclose = () => { if (dlg.returnValue === "ok" && picked) target.value = picked; };
+  dlg.onclose = () => { if (dlg.returnValue === "ok" && picked && picked !== target.value) { target.value = picked; setUnsaved("設定", true); } };
   dlg.showModal();
   show(cur);
 }
 
+["input", "change"].forEach((n) => document.getElementById("groups").addEventListener(n, () => setUnsaved("設定", true)));
 document.getElementById("btnSave").addEventListener("click", (e) => busy(e.currentTarget, save));
 load().catch(toastError);

@@ -1,7 +1,7 @@
 # AIM検査データツール(exe は1つ。デスクトップ版の窓と --browser のブラウザ版)。業務の処理は core/(aim-core)。
 [package]
 name = "aim-inspection-desktop"
-version = "1.5.7"
+version = "0.0.0" # 使わない。版は config/app.json の version だけで決める
 edition = "2021"
 publish = false
 

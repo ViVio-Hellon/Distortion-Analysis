@@ -34,6 +34,11 @@ struct World {
     dirs: Vec<(String, String)>,
 }
 
+/// 見本を読む。見本は版 1.5.7 で作ったので、版の番号だけ、いまの版に読み替える(答えは変えない)
+fn read_golden(p: PathBuf) -> std::io::Result<String> {
+    Ok(std::fs::read_to_string(p)?.replace("1.5.7", &aim_core::config::version()))
+}
+
 fn build_world() -> World {
     let tmp = tempfile::Builder::new().prefix("aim_golden_rs_").tempdir().unwrap();
     let base = tmp.path().to_path_buf();
@@ -238,7 +243,7 @@ fn 見本と同じ() {
     std::env::set_var("COMPUTERNAME", "vm");
     std::env::set_var("AIM_TOOL_NO_SHUTDOWN", "1");
     let gdir = root().join("tests").join("golden").join("python");
-    let steps: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(gdir.join("steps.json")).unwrap()).unwrap();
+    let steps: Vec<Value> = serde_json::from_str(&read_golden(gdir.join("steps.json")).unwrap()).unwrap();
     let app = App::new(Some("golden-token".into()), Transport::Http);
 
     // 決めて違うものの一覧(手順の名前 <TAB> 理由)
@@ -285,7 +290,7 @@ fn 見本と同じ() {
                     Err(_) => problem = Some(format!("JSON ではない({ctype})")),
                 }
             } else if let Some(page) = s.get("html").and_then(|h| h.as_str()) {
-                let want = std::fs::read_to_string(gdir.join("pages").join(page)).unwrap();
+                let want = read_golden(gdir.join("pages").join(page)).unwrap();
                 let got = String::from_utf8_lossy(&resp.body).to_string();
                 let got = regex::Regex::new(r#"screenId: "[0-9a-f]+""#).unwrap().replace_all(&norm_str(&got, &world.dirs), r#"screenId: "{SCREEN}""#).to_string();
                 if want != got {
@@ -317,7 +322,7 @@ fn 見本と同じ() {
     }
 
     // DB と書き出したファイル
-    let want_db: Value = serde_json::from_str(&std::fs::read_to_string(gdir.join("db.json")).unwrap()).unwrap();
+    let want_db: Value = serde_json::from_str(&read_golden(gdir.join("db.json")).unwrap()).unwrap();
     let got_db = norm(&dump_db(&Path::new(&data).join("inspection.db")), &world.dirs);
     let mut tables = BTreeMap::new();
     for (t, rows) in want_db.as_object().unwrap() {
@@ -337,7 +342,7 @@ fn 見本と同じ() {
         }
     }
     let out = world.dirs.iter().find(|(k, _)| k == "OUT").unwrap().1.clone();
-    let want_files: Vec<String> = serde_json::from_str(&std::fs::read_to_string(gdir.join("files.json")).unwrap()).unwrap();
+    let want_files: Vec<String> = serde_json::from_str(&read_golden(gdir.join("files.json")).unwrap()).unwrap();
     for f in &want_files {
         let p = Path::new(&out).join(f);
         let r = compare_file(&p, &gdir.join("files").join(f));

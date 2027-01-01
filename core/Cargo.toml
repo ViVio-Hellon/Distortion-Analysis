@@ -2,13 +2,16 @@
 # デスクトップ版(src-tauri)とブラウザ版(--browser、Axum)の両方がこれを使う。Python は使わない。
 [package]
 name = "aim-core"
-version = "1.5.7"
+version = "0.0.0" # 使わない。版は config/app.json の version だけで決める
 edition = "2021"
 publish = false
 
 [lib]
 name = "aim_core"
 path = "src/lib.rs"
+
+[build-dependencies]
+serde_json = "1"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

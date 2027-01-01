@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "aim-core"
-version = "1.5.7"
+version = "0.0.0"
 dependencies = [
  "axum",
  "chrono",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "aim-inspection-desktop"
-version = "1.5.7"
+version = "0.0.0"
 dependencies = [
  "aim-core",
  "serde",

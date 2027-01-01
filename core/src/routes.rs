@@ -82,10 +82,11 @@ fn alive(app: &App, ctx: &Ctx) -> Resp {
             }
         }
     }
-        // 連携契約: 画面ごとの「保存していない変更」と生存の合図
-        let (dirty, hidden) = app.screens.lock().unwrap().get(&screen).map(|s| (s.dirty, !s.visible)).unwrap_or((false, false));
-        let leaving = b.get("leaving").map(crate::pyval::truthy).unwrap_or(false);
-        crate::contract::client_report(&screen, dirty, leaving, hidden);
+    // 連携契約: 画面ごとの「保存していない変更」・閉じた・表か裏か。届く順番が入れ替わるので、画面の付けた番号で決める
+    let yes = |k: &str| b.get(k).map(crate::pyval::truthy).unwrap_or(false);
+    let hidden = b.get("visible") == Some(&Value::Bool(false));
+    let page = b.get("page_id").and_then(|v| v.as_str()).unwrap_or(&screen);
+    crate::contract::client_report(page, b.get("seq").and_then(|v| v.as_u64()), yes("dirty"), yes("leaving"), hidden);
     Resp::json(200, &out)
 }
 

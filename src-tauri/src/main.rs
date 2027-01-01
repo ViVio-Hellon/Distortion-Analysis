@@ -232,7 +232,9 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 fn to_req(request: &Request<Vec<u8>>) -> Req {
-    let headers: Vec<(String, String)> = request.headers().iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
+    let mut headers: Vec<(String, String)> = request.headers().iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).filter(|(k, _)| !k.eq_ignore_ascii_case("host")).collect();
+    // 窓からの要求には Host が付かない。宛先から補う(振り分けは Host の無い要求を断る)
+    headers.push(("Host".into(), request.uri().host().unwrap_or("app.localhost").to_string()));
     Req {
         method: request.method().as_str().to_string(),
         path: request.uri().path().to_string(),
@@ -242,8 +244,21 @@ fn to_req(request: &Request<Vec<u8>>) -> Req {
     }
 }
 
+/// 画面の移り先(302 など)は、WebView が独自の宛先ではたどらない(「Redirecting...」のまま止まる)。
+/// 移り先へ自分で移るページに替える。移り先はアプリの中だけ
+fn moving_to(target: &str) -> String {
+    let t = if target.starts_with('/') && !target.starts_with("//") { target } else { "/lots" };
+    let js = serde_json::to_string(t).unwrap_or_else(|_| "\"/lots\"".into()).replace('<', "\\u003c");
+    format!("<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>{TITLE}</title></head><body><script>location.replace({js});</script></body></html>")
+}
+
 fn respond(app: &App, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let reply = app.handle(to_req(&request));
+    let mut reply = app.handle(to_req(&request));
+    if (300..400).contains(&reply.status) && reply.status != 304 {
+        let to = reply.header("Location").unwrap_or("/lots").to_string();
+        reply = aim_core::router::Resp::html(200, moving_to(&to));
+        reply.set_header("Cache-Control", "no-store");
+    }
     let mut b = Response::builder().status(reply.status);
     for (k, v) in &reply.headers {
         b = b.header(k.as_str(), v.as_str());
@@ -374,15 +389,6 @@ fn run_desktop() {
                     h.exit(0);
                 });
             }));
-            // 窓があるあいだは、窓を「画面」として連携契約に知らせる(画面には保存していない変更を持たない:
-            // 書き換えはその場で DB に書く。処理中の操作は振り分けの側で数える)
-            let h3 = tauri_app.handle().clone();
-            thread::spawn(move || loop {
-                if h3.get_webview_window("main").is_some() {
-                    contract::client_report("window", false, false, false);
-                }
-                thread::sleep(Duration::from_secs(20));
-            });
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::External(app_url("/")))
                 .title(TITLE)
                 .inner_size(1440.0, 900.0)
@@ -440,6 +446,21 @@ mod tests {
     fn 画面の宛先はosで決まる() {
         assert!(is_app_url(&app_url("/lots")));
         assert!(!is_app_url(&"https://example.com/".parse().unwrap()));
+    }
+
+    #[test]
+    fn 窓からの要求は宛先をhostにして渡す() {
+        for (uri, host) in [("http://app.localhost/lots?a=1", "app.localhost"), ("app://localhost/lots?a=1", "localhost")] {
+            let r = to_req(&Request::builder().uri(uri).body(Vec::new()).unwrap());
+            assert_eq!((r.header("Host"), r.path.as_str(), r.query.as_str()), (Some(host), "/lots", "a=1"));
+        }
+    }
+
+    #[test]
+    fn 移り先はアプリの中だけ() {
+        assert!(moving_to("/lots?x=1").contains(r#"location.replace("/lots?x=1")"#));
+        assert!(moving_to("//evil.example/").contains(r#"location.replace("/lots")"#));
+        assert_eq!(moving_to("/a</script>").matches("</script>").count(), 1);
     }
 
     #[test]

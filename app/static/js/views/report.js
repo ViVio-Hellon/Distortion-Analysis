@@ -1,5 +1,5 @@
 // 帳票(AIM実績)。VBA: UserForm1 帳票出力・再カウント、UserForm3 梱包枚数指定・判定補正
-import { api, ask, busy, ctxParams, el, getCtx, refreshSteps, reportUrl, toast, toastError } from "../app.js";
+import { setUnsaved, api, ask, busy, ctxParams, el, getCtx, refreshSteps, reportUrl, toast, toastError } from "../app.js";
 
 const ctx = getCtx();
 let state = null;
@@ -51,11 +51,16 @@ function viewPrefs() {
 // ---- 手続きの実行(確認・入力が出たら聞いて、答えを足してやり直す) ----
 async function run(path, body) {
   const answers = [];
+  try { return await runAsking(path, body, answers); } finally { setUnsaved("答えの途中", false); }
+}
+
+async function runAsking(path, body, answers) {
   let started = null;
   for (;;) {
     const r = await api(path, { method: "POST", body: { ...body, answers, started, version: state?.version || 0, options: readOpts() } });
     if (r.prompt) {
       started = r.started;
+      setUnsaved("答えの途中", answers.length > 0);      // ここまでの答えは、全部そろうまで保存されない
       const p = r.prompt;
       if (p.kind === "yesno") answers.push(await ask(p.text, { okLabel: "はい", cancelLabel: "いいえ" }));
       else { const a = await ask(p.text, { input: true, value: p.default || "" }); answers.push(a === null ? "" : a); }

@@ -2,7 +2,7 @@
 
 /// 連携契約のアプリID(config/app.json と同じ。試験で確かめる)
 pub const APP_ID: &str = "nlm.aim-inspection";
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("AIM_VERSION");
 pub const HOST: &str = "127.0.0.1";
 
 /// この端末の置き場所の下のフォルダ(無ければ作る)

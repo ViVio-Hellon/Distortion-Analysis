@@ -36,6 +36,10 @@ const HIDDEN_LAPSE: Duration = Duration::from_secs(12 * 60 * 60);
 const EMPTY_GRACE: Duration = Duration::from_secs(15);
 /// 見回りの間がこれより空いたらスリープとみなす
 const SLEEP_GAP: Duration = Duration::from_secs(10);
+/// 停止を頼まれて、画面の答えがまだ無いとき(起動した直後・画面の移り変わり)に待つ長さ。頼んだ側の待ちも含めて10秒以内
+const ANSWER_WAIT: Duration = Duration::from_secs(9);
+/// 起動してからこのあいだは、画面を開いたときの読み込みで「処理中」になるので、終わるのを待ってから決める
+const STARTUP: Duration = Duration::from_secs(15);
 /// デスクトップ版: 画面から知らせが来なくても、これだけ経てば ready を出す
 const DESKTOP_READY_FALLBACK: Duration = Duration::from_secs(20);
 
@@ -199,6 +203,8 @@ struct Page {
     closed: bool,
     /// 最後の合図のとき、画面が裏にあったか(visibilitychange)
     hidden: bool,
+    /// 画面が付けた通し番号(知らせの届く順番が入れ替わっても、あとに送ったほうを採る)
+    seq: Option<u64>,
 }
 
 /// 画面がまだあるとみなすか。最後の合図が表なら3分、裏なら12時間まで待つ。閉じた知らせが来たら無い
@@ -333,16 +339,42 @@ fn ready_desktop_once() {
     }
 }
 
-/// 画面からの知らせ(/api/client/state)
-pub fn client_report(page: &str, dirty: bool, closed: bool, hidden: bool) {
+/// 画面からの知らせを1件受ける。採ったら true。
+///
+/// 「閉じた」(pagehide)のすぐあとに「裏に回った」(visibilitychange)が来る。届く順番は決まっていない。
+/// - 番号があれば、あとに送ったほうだけを採る(閉じたあとの知らせには、画面が「閉じた」を付け続ける)
+/// - 番号が無ければ、閉じた画面に「裏に回った」が来ても閉じたまま
+/// - 「戻る」で本当に戻った画面は、閉じたより大きい番号で「閉じていない」と知らせるので、開いていると数える
+fn accept(l: &mut Live, page: &str, new: Page) -> bool {
+    if let Some(old) = l.pages.get(page) {
+        match (old.seq, new.seq) {
+            (Some(o), Some(n)) if n <= o => return false,
+            (Some(_), Some(_)) => {}
+            _ if old.closed && !new.closed && new.hidden => return false,
+            _ => {}
+        }
+    }
+    l.pages.insert(page.into(), new);
+    true
+}
+
+/// 画面からの知らせ(/api/alive)
+pub fn client_report(page: &str, seq: Option<u64>, dirty: bool, closed: bool, hidden: bool) {
     if page.is_empty() {
         return;
     }
     let desktop = {
         let Some(mut l) = live() else { return };
         l.ever_page = true;
-        l.pages.insert(page.into(), Page { last_seen: SystemTime::now(), dirty, closed, hidden });
-        if closed {
+        if l.mode == "desktop" && !closed && !l.pages.contains_key(page) {
+            // 窓の画面は1つだけ。新しい画面が動いたら、前の画面は「閉じた」が届かなくても無い
+            l.pages.values_mut().for_each(|p| p.closed = true);
+        }
+        let was_closed = l.pages.get(page).is_some_and(|p| p.closed);
+        if !accept(&mut l, page, Page { last_seen: SystemTime::now(), dirty, closed, hidden, seq }) {
+            return;
+        }
+        if closed && !was_closed {
             logging::info("連携", &format!("画面が閉じました(残り {})", l.pages.values().filter(|p| !p.closed).count()));
         }
         l.mode == "desktop"
@@ -353,22 +385,41 @@ pub fn client_report(page: &str, dirty: bool, closed: bool, hidden: bool) {
     write_state();
 }
 
-/// (止めてよいか, 理由)。分からないときも止めてよくない
-fn assess(l: &Live, now: SystemTime) -> (bool, String) {
+/// 停止の頼みへの答え
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Go,
+    Refuse(String),
+    /// いまは決められない。少し待っても変わらなければ、中の答えにする
+    Wait(Box<Answer>),
+}
+
+/// 止めてよいか。分からないときは止めてよくない
+fn assess(l: &Live, now: SystemTime) -> Answer {
     if l.test_busy {
-        return (false, "処理中です(契約確認の試験)。終わってから止めてください。".into());
+        return Answer::Refuse("処理中です(契約確認の試験)。終わってから止めてください。".into());
     }
     if INFLIGHT.load(Ordering::SeqCst) > 0 {
-        return (false, "処理中です(書き出し・読み込み)。終わってから止めてください。".into());
+        let no = Answer::Refuse("処理中です(書き出し・読み込み)。終わってから止めてください。".into());
+        let starting = l.ready_at.is_none_or(|t| age(now, t) < STARTUP);
+        return if starting { Answer::Wait(Box::new(no)) } else { no };
     }
-    let live_pages: Vec<&Page> = l.pages.values().filter(|p| page_live(p, now)).collect();
-    if live_pages.iter().any(|p| p.dirty) {
-        return (false, "保存していない変更があります。画面で保存するか、変更を捨ててから止めてください。".into());
+    // 変えたことは、変えたときに画面が知らせてくる。合図が途切れた画面でも、最後に未保存なら未保存とみなす
+    let open = || l.pages.values().filter(|p| !p.closed);
+    if open().any(|p| p.dirty) {
+        return Answer::Refuse("保存していない変更があります。画面で保存するか、変更を捨ててから止めてください。".into());
     }
-    if l.mode == "desktop" && live_pages.is_empty() {
-        return (false, "画面が答えないため、保存していない変更があるか分かりません。窓を確かめてください。".into());
+    if l.mode != "desktop" || open().any(|p| page_live(p, now)) {
+        return Answer::Go;
     }
-    (true, String::new())
+    if open().next().is_some() {
+        // 表にあるはずの画面の合図が途切れている(固まっている)。そのあとの入力は分からない
+        return Answer::Wait(Box::new(Answer::Refuse(
+            "画面が答えないため、保存していない変更があるか分かりません。窓を確かめてください。".into(),
+        )));
+    }
+    // まだ一度も画面が動いていない(起動した直後)・どの画面も閉じた(移り変わりの途中): 未保存の入力は無い
+    Answer::Wait(Box::new(Answer::Go))
 }
 
 fn age(now: SystemTime, then: SystemTime) -> Duration {
@@ -379,7 +430,8 @@ fn busy_now(l: &Live, now: SystemTime) -> bool {
     if l.test_busy || INFLIGHT.load(Ordering::SeqCst) > 0 {
         return true;
     }
-    l.pages.values().any(|p| p.dirty && page_live(p, now))
+    let _ = now;
+    l.pages.values().any(|p| p.dirty && !p.closed)
 }
 
 fn write_state() {
@@ -408,6 +460,7 @@ pub fn finish() {
 
 fn watch() {
     let mut last_tick = SystemTime::now();
+    let mut pending = None;
     loop {
         std::thread::sleep(Duration::from_millis(300));
         let now = SystemTime::now();
@@ -447,44 +500,67 @@ fn watch() {
             run_exit_hook();
             continue;
         }
-        handle_request();
+        handle_request(&mut pending);
         write_state();
     }
 }
 
-fn handle_request() {
-    let Some(req) = read_json(&request_file()) else { return };
-    let _ = std::fs::remove_file(request_file());
-    let id = req["id"].as_str().unwrap_or("").to_string();
-    let force = req["force"].as_bool().unwrap_or(false);
-    let (ok, nonce_ok, why) = {
-        let Some(l) = live() else { return };
-        let (ok, why) = assess(&l, SystemTime::now());
-        (ok, req["nonce"].as_str() == Some(l.nonce.as_str()), why)
-    };
-    if !nonce_ok {
-        write_json(&reply_file(), &json!({"id": id, "code": 1, "message": "停止の頼みが、いま動いている版のものではありません。"}));
-        return;
+/// 答えを待っている停止の頼み
+struct Pending {
+    id: String,
+    since: SystemTime,
+}
+
+fn handle_request(pending: &mut Option<Pending>) {
+    let now = SystemTime::now();
+    let mut force = false;
+    if let Some(req) = read_json(&request_file()) {
+        let _ = std::fs::remove_file(request_file());
+        let id = req["id"].as_str().unwrap_or("").to_string();
+        force = req["force"].as_bool().unwrap_or(false);
+        let nonce_ok = match live() {
+            Some(l) => req["nonce"].as_str() == Some(l.nonce.as_str()),
+            None => return,
+        };
+        if !nonce_ok {
+            write_json(&reply_file(), &json!({"id": id, "code": 1, "message": "停止の頼みが、いま動いている版のものではありません。"}));
+            return;
+        }
+        *pending = Some(Pending { id, since: now });
     }
-    if force || ok {
-        let msg = if force { "強制終了の頼みを受けて終わります" } else { "停止の頼みを受けて終わります" };
-        logging::info("連携", msg);
-        write_json(&reply_file(), &json!({"id": id, "code": 0, "message": "終了します。"}));
-        if let Some(mut l) = live() {
-            l.stopping = true;
+    let Some(p) = pending.as_ref() else { return };
+    let mut answer = match live() {
+        Some(l) => assess(&l, now),
+        None => return,
+    };
+    if force {
+        answer = Answer::Go;
+    } else if let Answer::Wait(last) = answer {
+        if age(now, p.since) < ANSWER_WAIT {
+            return; // 次の見回りでもう一度(見回りは止めない)
         }
-        finish();
-        if force {
-            std::thread::spawn(|| {
-                std::thread::sleep(Duration::from_secs(5));
-                std::process::exit(0);
-            });
-        }
-        run_exit_hook();
-    } else {
+        answer = *last;
+    }
+    let id = p.id.clone();
+    *pending = None;
+    if let Answer::Refuse(why) = answer {
         logging::info("連携", &format!("停止の頼みを断りました: {why}"));
         write_json(&reply_file(), &json!({"id": id, "code": 3, "message": why}));
+        return;
     }
+    logging::info("連携", if force { "強制終了の頼みを受けて終わります" } else { "停止の頼みを受けて終わります" });
+    write_json(&reply_file(), &json!({"id": id, "code": 0, "message": "終了します。"}));
+    if let Some(mut l) = live() {
+        l.stopping = true;
+    }
+    finish();
+    if force {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(5));
+            std::process::exit(0);
+        });
+    }
+    run_exit_hook();
 }
 
 // ----------------------------------------------------------------------
@@ -595,7 +671,13 @@ fn wait_gone(pid: u32, started: Option<u64>, limit: Duration) -> bool {
 
 /// --stop。(標準出力の1行, 終了コード 0 / 3 / 1)
 pub fn stop(force: bool) -> (String, i32) {
-    let s = wait_ready(Duration::from_secs(if force { 3 } else { 10 }));
+    // 起動の途中でも、相手(pid)が分かればすぐ頼む(画面の答えは相手の側で待つ)
+    let mut s = seen();
+    let until = SystemTime::now() + Duration::from_secs(if force { 3 } else { 10 });
+    while s.state == "starting" && s.pid.is_none() && SystemTime::now() < until {
+        std::thread::sleep(Duration::from_millis(200));
+        s = seen();
+    }
     if s.state == "stopped" {
         return ("動いていません(止める必要はありません)。".into(), 0);
     }
@@ -607,7 +689,7 @@ pub fn stop(force: bool) -> (String, i32) {
     let id = random_id();
     let _ = std::fs::remove_file(reply_file());
     write_json(&request_file(), &json!({"id": id, "force": force, "nonce": s.nonce, "by": std::process::id()}));
-    let end = SystemTime::now() + Duration::from_secs(if force { 5 } else { 10 });
+    let end = SystemTime::now() + Duration::from_secs(if force { 5 } else { 15 });
     let mut reply = None;
     while SystemTime::now() < end {
         if let Some(r) = read_json(&reply_file()) {
@@ -663,7 +745,7 @@ mod tests {
     }
 
     fn page(l: &mut Live, id: &str, ago: Duration, now: SystemTime, dirty: bool, closed: bool, hidden: bool) {
-        l.pages.insert(id.into(), Page { last_seen: now - ago, dirty, closed, hidden });
+        l.pages.insert(id.into(), Page { last_seen: now - ago, dirty, closed, hidden, seq: None });
     }
 
     /// 画面が無くなったと判断してから、待ち時間(15秒)を過ぎたときに終えるか
@@ -744,5 +826,65 @@ mod tests {
         l.mode = "desktop".into();
         page(&mut l, "a", Duration::from_secs(4 * MIN), now, false, false, false);
         assert!(!ends(&mut l, now), "デスクトップ版は窓で終わる");
+    }
+
+    fn say(l: &mut Live, id: &str, seq: Option<u64>, closed: bool, hidden: bool) -> bool {
+        accept(l, id, Page { last_seen: SystemTime::now(), dirty: false, closed, hidden, seq })
+    }
+
+    #[test]
+    fn hidden_after_closed_stays_closed_in_any_order() {
+        for seqs in [[None, None], [Some(2), Some(3)]] {
+            // 閉じた → 裏に回った(番号つきの画面は、閉じたあとの知らせにも「閉じた」を付ける)
+            let mut l = live(false);
+            say(&mut l, "a", seqs[0], true, false);
+            say(&mut l, "a", seqs[1], seqs[1].is_some(), true);
+            assert!(ends(&mut l, SystemTime::now()));
+            // 逆の順番
+            let mut l = live(false);
+            say(&mut l, "a", seqs[1], seqs[1].is_some(), true);
+            say(&mut l, "a", seqs[0], true, false);
+            assert!(ends(&mut l, SystemTime::now()));
+        }
+        // 閉じる前に送った合図が、閉じたあとで届く
+        let mut l = live(false);
+        say(&mut l, "a", Some(5), true, false);
+        assert!(!say(&mut l, "a", Some(4), false, false));
+        assert!(!say(&mut l, "a", Some(3), false, true));
+        assert!(ends(&mut l, SystemTime::now()));
+    }
+
+    #[test]
+    fn really_returned_page_counts_as_open() {
+        let mut l = live(false);
+        say(&mut l, "a", Some(1), true, false);
+        assert!(say(&mut l, "a", Some(2), false, false), "「戻る」で戻った");
+        assert!(!ends(&mut l, SystemTime::now()));
+        let mut l = live(false);
+        say(&mut l, "a", Some(1), true, false);
+        say(&mut l, "b", Some(1), false, false);
+        assert!(!ends(&mut l, SystemTime::now()), "再読み込み(別の画面として開く)・2つのうち1つだけ閉じた");
+    }
+
+    #[test]
+    fn stop_waits_for_the_desktop_screen() {
+        let now = SystemTime::now();
+        let desk = || {
+            let mut l = live(false);
+            l.mode = "desktop".into();
+            l
+        };
+        let mut l = desk();
+        assert_eq!(assess(&l, now), Answer::Wait(Box::new(Answer::Go)), "起動した直後: 待って、答えが無くても止める");
+        page(&mut l, "a", Duration::from_secs(1), now, false, false, false);
+        assert_eq!(assess(&l, now), Answer::Go);
+        page(&mut l, "a", Duration::from_secs(13 * HOUR), now, true, false, true);
+        assert!(matches!(assess(&l, now), Answer::Refuse(_)), "未保存なら、途切れていても断る");
+        let mut l = desk();
+        page(&mut l, "a", Duration::from_secs(4 * MIN), now, false, false, false);
+        assert!(matches!(assess(&l, now), Answer::Wait(x) if matches!(*x, Answer::Refuse(_))), "固まった画面は分からないので断る");
+        let mut l = live(true);
+        l.mode = "desktop".into();
+        assert!(matches!(assess(&l, now), Answer::Refuse(_)), "処理中はすぐ断る");
     }
 }

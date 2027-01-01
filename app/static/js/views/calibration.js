@@ -1,6 +1,6 @@
 // 校正記録(VBA: 校正値Load / 校正値Save / 判定Only / 全クリア)
 // 画面は見やすさ優先(Excel の升目にはしない)。印刷は VBA の校正記録シートと同じ紙面(印刷用ページ)。
-import { api, ask, busy, ctxParams, el, getCtx, reportUrl, toast, toastError } from "../app.js";
+import { setUnsaved, api, ask, busy, ctxParams, el, getCtx, reportUrl, toast, toastError } from "../app.js";
 
 const ctx = getCtx();
 let state = null;
@@ -78,6 +78,7 @@ function renderSettings() {
     sel = Math.min(sel, draft.length - 1);
     if (sel < 0) sel = draft.length - 1;
   }
+  setUnsaved("校正板の寸法", dirty); setUnsaved("定盤レーザー", false);
   const box = document.getElementById("settings");
   const b = draft[sel];
   const range = (x, tol) => {
@@ -111,7 +112,7 @@ function renderSettings() {
   const fromInput = el("input", { type: "number", min: 1, max: 31, class: "from", value: b.from, ...(sel === 0 ? { disabled: "", title: "1つ目は 1日から" } : {}) });
   fromInput.addEventListener("change", () => { b.from = Number(fromInput.value); dirty = true; renderSettings(); });
   const memoInput = el("input", { type: "text", class: "memo", value: b.memo || "", placeholder: "例 10/30 気温 12℃" });
-  memoInput.addEventListener("change", () => { b.memo = memoInput.value; dirty = true; });
+  memoInput.addEventListener("change", () => { b.memo = memoInput.value; dirty = true; setUnsaved("校正板の寸法", true); });
   const del = sel > 0 ? el("button", { type: "button", class: "btn sm danger", onclick: () => { draft.splice(sel, 1); sel = Math.max(0, sel - 1); dirty = true; renderSettings(); } }, "この組を消す") : "";
   const touch = el("table", { class: "settbl touch" },
     el("tr", {}, el("th", {}, "項目"), el("th", {}, "人測定平均値"), el("th", {}, "許容差"), el("th", {}, "○ の範囲"), el("th", {}, "1*2 真値")),
@@ -152,6 +153,7 @@ function renderSettings() {
     box.querySelectorAll("input[data-ref]").forEach((i) => { if (i.value !== i.dataset.orig) out[i.dataset.ref] = i.value; });
     return out;
   };
+  box.querySelectorAll("input[data-ref]").forEach((i) => i.addEventListener("input", () => setUnsaved("定盤レーザー", Object.keys(laserChanges()).length > 0)));
   const doSave = async () => {
     const lc = laserChanges();
     if (dirty) state = await api("/api/calib/baselines", { method: "POST", body: { version: state.version, baselines: draft } });

@@ -8,6 +8,10 @@
 #   3. 標準出力(contract/stdout_probe.ps1)と連携契約 v1(contract/contract_check.ps1 -Strict)
 #   4. Python の無い状態での起動(contract/no_python_probe.ps1)
 #   5. 画面の操作と印刷の見た目を本物のブラウザで(tests/browser/rust_exe.js)
+#   6. 窓の版: 窓に画面が出る・起動した直後や最小化から戻した直後でも止まる(tests/browser/desk_stop.js)
+#   7. 本物の Edge: 裏で5分休ませても終わらず、戻したら使える・閉じると決めた秒数で終わる(tests/browser/edge_life.js)
+#
+# 配る zip は AimInspectionTool-<版>.zip(成果物 "AimInspectionTool-zip")。版は config/app.json だけで決める。
 #
 # 利用枠を使いすぎないよう、手で流すか、コミットの説明に [windows] を入れたときだけ動く。
 name: デスクトップ版(Windows)
@@ -53,6 +57,21 @@ jobs:
           Copy-Item *.bat dist/
           Copy-Item Start.vbs dist/
 
+      - name: zip (version from config/app.json)
+        shell: powershell
+        run: |
+          $v = (Get-Content config/app.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          $fv = (Get-Item dist/AimInspectionTool.exe).VersionInfo.FileVersion
+          if ($fv -ne $v) { Write-Host "version mismatch: app.json $v / exe $fv"; exit 1 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Compress-Archive -Path dist/* -DestinationPath "out/AimInspectionTool-$v.zip" -Force
+          Write-Host "zip: AimInspectionTool-$v.zip"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AimInspectionTool-zip
+          path: out/*.zip
+
       - uses: actions/upload-artifact@v6
         with:
           name: AimInspectionTool-windows
@@ -87,3 +106,12 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install chromium
           node tests/browser/rust_exe.js dist/AimInspectionTool.exe
+
+      - name: desktop window (screen shown, stop right after start and restore)
+        run: node tests/browser/desk_stop.js dist/AimInspectionTool.exe
+
+      - name: real Edge (rest in background 5 min, close)
+        shell: powershell
+        run: |
+          $e = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          node tests/browser/edge_life.js dist/AimInspectionTool.exe $e 310

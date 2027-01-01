@@ -173,9 +173,36 @@ function startClock() {
 const MISSES_BEFORE_OFFLINE = 2;
 let misses = 0, lastTick = Date.now(), lastResume = 0;
 const isVisible = () => document.visibilityState === "visible";
+// この画面の番号(タブの複製や「戻る」で同じ HTML が使い回されても、画面ごとに違う)と、知らせの通し番号。
+// 「閉じた」のすぐあとに「裏に回った」が出て、届く順番も入れ替わる。閉じたあとの知らせには「閉じた」を付け続け、
+// 「戻る」で本当に戻ってきたら外す。サーバは番号の大きいほうを採る
+const PAGE_ID = `${window.APP.screenId || ""}.${Math.random().toString(36).slice(2, 10)}`;
+let seq = 0, gone = false;
+
+// ---- 保存していない入力(あるあいだは、ツールが勝手に終わらない・停止を断る) ----
+const unsaved = new Set();
+let typing = null, told = false;
+/** 画面ごとの「まだ保存していない」。name ごとに付け外しする */
+export function setUnsaved(name, on) { if (on) unsaved.add(name); else unsaved.delete(name); tellUnsaved(); }
+const hasUnsaved = () => unsaved.size > 0 || !!(typing && typing.isConnected && typing.getClientRects().length);
+function tellUnsaved() { if (!gone && hasUnsaved() !== told) alive({ visible: isVisible() }); }
+// 欄に打っている途中(確定すると各画面の処理が保存するか、setUnsaved で覚える)。絞り込みなど保存しない欄は数えない
+const NOT_SAVED = new Set(["filter", "q", "threshold", "importPath"]);
+document.addEventListener("input", (ev) => {
+  const t = ev.target;
+  if (!(t.matches?.("textarea, input:not([type=checkbox]):not([type=radio]):not([type=range])")) || NOT_SAVED.has(t.id)) return;
+  typing = t; tellUnsaved();
+});
+const typed = () => setTimeout(() => { typing = null; tellUnsaved(); }, 0);
+document.addEventListener("change", typed);
+document.addEventListener("focusout", typed);
+setInterval(tellUnsaved, 1000);
 
 function alive(body) {
-  const payload = JSON.stringify({ ...(body || {}), screen_id: window.APP.screenId || "" });
+  told = hasUnsaved();
+  const payload = JSON.stringify({ ...(body || {}), screen_id: window.APP.screenId || "", page_id: PAGE_ID, seq: ++seq,
+    dirty: told, ...(gone ? { leaving: true } : {}) });
+  body = gone ? { leaving: true } : body;
   if (body && (body.leaving || body.visible === false) && navigator.sendBeacon) {
     navigator.sendBeacon("/api/alive", new Blob([payload], { type: "application/json" }));
     return;
@@ -191,9 +218,9 @@ function alive(body) {
     })
     .catch(() => { if (++misses >= MISSES_BEFORE_OFFLINE) showOffline(true); });
 }
-function comeBack(gapMs) {
+function comeBack(gapMs, must) {
   const now = Date.now();
-  if (now - lastResume < 1000 && !gapMs) return;   // visibilitychange・focus・pageshow が同時に来る
+  if (now - lastResume < 1000 && !gapMs && !must) return;   // visibilitychange・focus・pageshow が同時に来る
   lastResume = now; lastTick = now;
   misses = MISSES_BEFORE_OFFLINE - 1;              // 戻ってすぐ届かなければ、すぐ知らせる
   alive({ resumed: true, visible: isVisible(), gap_ms: gapMs || 0 });
@@ -208,9 +235,9 @@ function startHeartbeat() {
     if (gap > Math.max(period * 3, 120000)) { comeBack(gap); return; }   // PC が寝ていた
     alive({ visible: isVisible() });
   }, period);
-  // 再読込でも pagehide は飛ぶが、戻ってくればサーバの猶予のうちに取り消される
-  window.addEventListener("pagehide", (ev) => { if (ev.persisted) goAway(); else alive({ leaving: true }); });
-  window.addEventListener("pageshow", (ev) => { if (ev.persisted) comeBack(0); });
+  // 再読込でも pagehide は飛ぶが、読み直した画面がサーバの猶予のうちに知らせる。「戻る」で戻ったら(persisted)開いていると知らせ直す
+  window.addEventListener("pagehide", () => { gone = true; alive({ leaving: true }); });
+  window.addEventListener("pageshow", (ev) => { if (ev.persisted) { gone = false; comeBack(0, true); } });
   document.addEventListener("visibilitychange", () => { if (isVisible()) comeBack(0); else goAway(); });
   document.addEventListener("freeze", goAway);
   document.addEventListener("resume", () => comeBack(0));
