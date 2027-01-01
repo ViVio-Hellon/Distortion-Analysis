@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.vbs text eol=crlf
+*.ps1 text eol=crlf
+*.xlsx binary
+*.xlsm binary
+*.db binary
+*.sqlite3 binary
+*.png binary
+*.jpg binary
+*.ico binary
