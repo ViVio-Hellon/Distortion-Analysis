@@ -9,3 +9,6 @@
 *.png binary
 *.jpg binary
 *.ico binary
+tests/fixtures/** -text
+tests/golden/world/** -text
+docs/vba_source/** -text
