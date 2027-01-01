@@ -144,3 +144,7 @@ Python(Flask)約12,500行 + Tauri の窓 → **Rust の EXE 1つ**(Tauri の窓 
 - 前の版が動いたままのとき、新しい版が「前の版が動いています」と出して止まること(Windows の錠の重なり)
 - オフラインの PC で WebView2 の固定版(exe と同じフォルダの `WebView2\`)を使うこと
 - ブラウザ版の画面の覚え(選んだロット・明暗など)が、開き直しても戻ること
+
+## 10. Windows の Actions の結果
+
+- 2027-01-01 run 53077998916(コミット 9b 以降の最新): すべて合格。見本 151/151・前の版のデータ・exe の試験・標準出力・連携契約 v1 -Strict 23/23・Python の無い状態での起動・画面と印刷 108/108。成果物 `AimInspectionTool-windows`(exe・Start.vbs・*.bat)
