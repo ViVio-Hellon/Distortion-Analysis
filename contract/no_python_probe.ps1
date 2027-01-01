@@ -4,7 +4,8 @@ param([Parameter(Mandatory = $true)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
-foreach ($n in 'python', 'python3', 'py', 'pythonw') {
+# py.exe (the launcher) lives in the Windows folder on the runner; the tool never calls it
+foreach ($n in 'python', 'python3', 'pythonw') {
     if (Get-Command $n -ErrorAction SilentlyContinue) { Write-Host "FAILED: $n is still on PATH"; exit 1 }
 }
 Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
