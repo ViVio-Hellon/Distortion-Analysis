@@ -96,7 +96,7 @@ pub fn running_kind(app_id: &str) -> Option<&'static str> {
 /// 止まるときに出す文(Python 版と同じ)
 pub fn message(kind: &str, outcome: Outcome) -> &'static str {
     match (kind == BROWSER, outcome) {
-        (true, Outcome::DesktopRunning) => "デスクトップ版(全ライン グラフ分析.exe)が動いています。そちらの窓を使ってください。",
+        (true, Outcome::DesktopRunning) => "デスクトップ版(AimInspectionTool.exe)が動いています。そちらの窓を使ってください。",
         (false, Outcome::BrowserRunning) => "ブラウザ版(Start.vbs / start.bat)が動いています。ブラウザ版を終えてから開いてください。",
         _ => "すでに起動しています。",
     }

@@ -374,6 +374,15 @@ fn run_desktop() {
                     h.exit(0);
                 });
             }));
+            // 窓があるあいだは、窓を「画面」として連携契約に知らせる(画面には保存していない変更を持たない:
+            // 書き換えはその場で DB に書く。処理中の操作は振り分けの側で数える)
+            let h3 = tauri_app.handle().clone();
+            thread::spawn(move || loop {
+                if h3.get_webview_window("main").is_some() {
+                    contract::client_report("window", false, false, false);
+                }
+                thread::sleep(Duration::from_secs(20));
+            });
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::External(app_url("/")))
                 .title(TITLE)
                 .inner_size(1440.0, 900.0)
