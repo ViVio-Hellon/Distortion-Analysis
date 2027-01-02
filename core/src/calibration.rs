@@ -420,7 +420,10 @@ fn laser_judge(s: &mut CalibSheet, er: i64) {
     for i in 9..=er {
         for (col, rf_, tol) in pairs {
             let v = s.get(i, col);
-            if is_num(&v) {
+            if v.is_blank() {
+                // 測っていない: 「-」は数値の欄に入れ、判定の欄は空(VBA は判定の欄に「-」を入れていた。利用者の指示で修正)
+                s.set(i, col, V::s("-"));
+            } else if is_num(&v) {
                 let diff = (rf_ - vba::vba_val(&v)).abs();
                 if diff > tol {
                     s.set(i, col + 1, V::Num(diff));
@@ -434,17 +437,17 @@ fn laser_judge(s: &mut CalibSheet, er: i64) {
     for i in 9..=er {
         for (col, rf_, _) in pairs {
             let res = s.get(i, col + 1);
-            if res.is_empty() || res.is_number() {
+            if res.is_number() {
                 let v = s.get(i, col);
-                if !v.is_blank() && !vba::is_numeric(&v) {
+                if !is_num(&v) {
                     continue;
                 }
-                let vv = if v.is_blank() { 0.0 } else { vba::to_double(&v).unwrap_or(0.0) };
+                let vv = vba::to_double(&v).unwrap_or(0.0);
                 if vv > rf_ {
                     s.style(i, col + 1, "color", json!(BLUE));
                 }
                 if vv < rf_ {
-                    s.set(i, col + 1, if res.is_empty() { V::s("-") } else { V::Num(-res.as_f64().unwrap()) });
+                    s.set(i, col + 1, V::Num(-res.as_f64().unwrap()));
                     s.style(i, col + 1, "color", json!(RED));
                 }
             }
@@ -753,4 +756,37 @@ pub fn print_sheet(s: &CalibSheet) -> Sheet {
         }
     }
     ws
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn touch_only(s: &mut CalibSheet, r: i64) {
+        for (c, v) in [(3, 1528.5), (5, 1528.6), (7, 1529.1), (9, 3053.2), (11, 3053.1), (13, 3414.3)] {
+            s.set(r, c, V::Num(v));
+        }
+    }
+
+    #[test]
+    fn 測っていないレーザーの横棒は数値の欄に入り_判定の欄は空() {
+        let mut s = blank_sheet("");
+        touch_only(&mut s, 9);
+        touch_only(&mut s, 11); // 2日は何も入れない
+        s.set(11, 15, V::Num(9.99));
+        s.set(11, 17, V::Num(14.0)); // 下限割れ
+        s.set(9, 16, V::s("-")); // 前の版が判定の欄に入れた「-」も、判定し直すと直る
+        for _ in 0..2 {
+            judge(&mut s).unwrap();
+            for r in [9, 10] {
+                for c in [15, 17, 19, 21] {
+                    assert_eq!(s.get(r, c), V::s("-"), "{r}行{c}列");
+                    assert!(s.get(r, c + 1).is_empty(), "{r}行{}列", c + 1);
+                }
+            }
+            assert_eq!(s.get(11, 16), V::s("○"));
+            assert!(s.get(11, 18).as_f64().unwrap() < 0.0, "測った値の判定は変わらない");
+            assert!(s.get(12, 15).is_empty(), "最後の記録より下の日には入れない");
+        }
+    }
 }
